@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import {
   ArrowRight,
   ChevronUp,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { createEngine } from './engine'
 import './lab.css'
+const Learn = lazy(() => import('../learn/Learn'))
 
 // A camera swipe can suppress the browser's next emulated click on touch screens.
 // Handle the release directly. Both actions are idempotent and dismiss the button.
@@ -75,7 +76,7 @@ const modes = [
     icon: GraduationCap,
     subtitle: 'Guided practicals',
     phase: 2,
-    feature: 'Follow an AI teacher step by step, from cleaning glassware to recording trials.',
+    feature: 'Titrate KMnO₄ against oxalic acid with step-by-step help from your AI teacher.',
   },
   {
     title: 'Make',
@@ -86,7 +87,7 @@ const modes = [
   },
 ]
 
-function Hub({ explore }) {
+function Hub({ explore, learn }) {
   const [selected, setSelected] = useState(null)
   const focus = useRef(null)
   useEffect(() => {
@@ -99,7 +100,7 @@ function Hub({ explore }) {
           <img src="/mark.svg" width="46" height="46" alt="" />
           <div>
             <h1 id="welcome">Welcome to MystX Lab</h1>
-            <p>Explore the chemistry lab and preview the modes.</p>
+            <p>Try a guided titration or explore the chemistry lab.</p>
           </div>
           <button onClick={explore} className="icon-button" aria-label="Close and explore">
             <X />
@@ -110,8 +111,8 @@ function Hub({ explore }) {
             <button
               className={'mode-card ' + title}
               key={title}
-              onClick={() => setSelected(phase)}
-              aria-pressed={selected === phase}
+              onClick={() => (phase === 2 ? learn() : setSelected(phase))}
+              aria-pressed={phase === 3 ? selected === phase : undefined}
             >
               <span className="mode-heading flex items-center justify-center gap-3">
                 <Icon />
@@ -124,7 +125,7 @@ function Hub({ explore }) {
                   'Coming in Phase ' + phase
                 ) : (
                   <>
-                    Phase {phase} <ArrowRight size={17} />
+                    {phase === 2 ? 'Start titration' : 'Phase 3'} <ArrowRight size={17} />
                   </>
                 )}
               </span>
@@ -144,8 +145,18 @@ export default function Lab({ ref, paused, goHome }) {
   const canvas = useRef(null)
   const hands = useRef(null)
   const [view, setView] = useState({})
+  const [learning, setLearning] = useState(false)
   const [failed, setFailed] = useState(false)
-  useImperativeHandle(ref, () => ({ reset: () => engine.current?.reset() }), [])
+  useImperativeHandle(
+    ref,
+    () => ({
+      reset: () => {
+        setLearning(false)
+        engine.current?.reset()
+      },
+    }),
+    [],
+  )
   useEffect(() => {
     let instance
     try {
@@ -162,8 +173,8 @@ export default function Lab({ ref, paused, goHome }) {
     }
   }, [])
   useEffect(() => {
-    engine.current?.pause(paused)
-  }, [paused])
+    engine.current?.pause(paused || learning)
+  }, [paused, learning])
 
   if (failed)
     return (
@@ -184,7 +195,13 @@ export default function Lab({ ref, paused, goHome }) {
         <i />
       </div>
       {hub ? (
-        <Hub explore={() => engine.current.modes(false)} />
+        learning ? (
+          <Suspense fallback={<div className="loading">Preparing titration…</div>}>
+            <Learn paused={paused} leave={() => setLearning(false)} Joystick={Joystick} />
+          </Suspense>
+        ) : (
+          <Hub explore={() => engine.current.modes(false)} learn={() => setLearning(true)} />
+        )
       ) : (
         <>
           {!entering && (

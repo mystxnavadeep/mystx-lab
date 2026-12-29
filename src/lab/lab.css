@@ -194,7 +194,7 @@ button.hud:hover { background: #113c54; border-color: var(--accent); }
   }
 }
 @media (max-aspect-ratio: 4/5) {
-  .hands { width: 133vw; height: 60vw; gap: 16%; }
+  .hands { width: 118vw; height: 52vw; gap: 22%; }
   .hands i { transform: translate(calc(var(--dir) * var(--reach) * 10%), calc(3% - var(--reach) * 23%)) rotate(calc(var(--dir) * 9deg)); }
   .prompt, .objective { top: 62%; }
 }
@@ -229,3 +229,8 @@ button.hud:hover { background: #113c54; border-color: var(--accent); }
   .mode-phase { padding: 5px; }
   .explore { min-height: 38px; font-size: 14px; }
 }
+
+@media (pointer: coarse) and (orientation: landscape) { .hands { width: min(90vw,120vh); height: min(25vw,35vh); } }
+.experiment-name {display:none}
+.playing:has(.learn) .lab-name {display:none}
+.playing:has(.learn) .experiment-name {display:inline;font-size:15px}

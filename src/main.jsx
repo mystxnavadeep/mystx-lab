@@ -72,8 +72,9 @@ function Controls({ close }) {
           go home.
         </p>
         <p className="note">
-          Phase 1 includes free exploration. Guided practicals, exam mode and AI evaluation are coming in
-          later phases.
+          In Learn, tap the glowing item or use the teacher’s action button. Drag or use the joystick to
+          look around. Zoom to read the burette. Swirl toggles continuous mixing. Drop closes the tap
+          after one drop.
         </p>
         <button className="primary w-full" onClick={() => dialog.current.close()}>
           <Check size={19} /> Got it
@@ -109,7 +110,12 @@ function Header({ playing, goHome, reset, showControls, muted, toggleSound }) {
             MystX <em>Lab</em>
           </span>
         </a>
-        {playing && <div className="room-name hidden lg:flex items-center gap-2">Chemistry Lab</div>}
+        {playing && (
+          <div className="room-name hidden lg:flex items-center gap-2">
+            <span className="lab-name">Chemistry Lab</span>
+            <span className="experiment-name">LEARN · KMnO₄ vs Oxalic Acid</span>
+          </div>
+        )}
         <nav className="flex items-center">
           {playing && (
             <button
