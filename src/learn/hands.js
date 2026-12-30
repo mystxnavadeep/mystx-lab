@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { mix, ease } from './motion'
+import { handSurface } from './handSurface'
 import { gripPose } from './grip'
 
 // Sweep a succession of elliptical sections along a bone, using transported
 // frames. Width and depth vary independently at wrists, knuckles and pads.
 const vec = (...args) => new T.Vector3(...args)
-function sweep(parent, material, sections, sides = 15, pad = 0) {
+function sweep(parent, material, sections, sides = 15) {
   const geo = new T.BufferGeometry()
   const rows = (sections.length - 1) * 3,
     indices = [],
@@ -17,7 +18,7 @@ function sweep(parent, material, sections, sides = 15, pad = 0) {
       u = i / 3 - s
     const tint = mix(sections[s][5] ?? 1, sections[s + 1][5] ?? 1, u)
     for (let j = 0; j < sides; j++) {
-      uv.push(i / rows, pad ? 0.5 + 0.49 * pad * Math.sin((2 * Math.PI * j) / sides) : j / sides)
+      uv.push(i / rows, j / sides)
       const v = tint * (0.93 + 0.07 * Math.cos((j * 2 * Math.PI) / sides))
       rgb.push(v, v * v, v * v)
       if (i) {
@@ -53,7 +54,6 @@ function sweep(parent, material, sections, sides = 15, pad = 0) {
         h = mix(data[s][4], data[s + 1][4], u)
       path.getPoint(i / rows, p)
       path.getTangent(i / rows, dir)
-      if (pad) a.set(0, 1, 0)
       b.crossVectors(dir, a).normalize()
       a.crossVectors(b, dir).normalize()
       for (let j = 0; j < sides; j++) {
@@ -112,16 +112,16 @@ function digitMaterial(skin) {
       float u = vMapUv.x / 1.5;
       float v = vMapUv.y;
       float side = 1.0 - v;
-      float start = 0.735 + 0.133 * side;
-      float end = 0.924 - 0.091 * side;
-      float d = min(min(u - start, end - u), (v - 0.817) * 0.4);
+      float start = 0.73 + 0.21 * side;
+      float end = 0.956 - 0.096 * side;
+      float d = min(min(u - start, end - u), (v - 0.798) * 0.4);
       float aa = clamp(fwidth(d), 0.002, 0.03);
       float plate = smoothstep(-aa, aa, d);
       float edge = smoothstep(end - 0.026, end - 0.016, u);
       float moon = 1.0 - smoothstep(start, start + 0.054, u + 0.23 * side);
       vec3 bed = mix(vec3(0.87, 0.418, 0.33), vec3(0.98, 0.75, 0.608), edge + 0.37 * moon);
       bed *= 0.975 - 1.22 * side;
-      float joint = min(abs(u - 0.417), abs(u - 0.68));
+      float joint = min(abs(u - 0.33), abs(u - 0.664));
       float lines = 0.5 + 0.5 * cos(370.0 * u + v * 4.0);
       diffuseColor.rgb *= 1.0 - 0.105 * (1.0 - smoothstep(0.0, 0.045, joint)) * lines;
       diffuseColor.rgb *= 1.0 - 0.15 * (1.0 - smoothstep(0.0, 0.018, abs(d)));
@@ -156,70 +156,6 @@ function skinMaterial() {
   })
 }
 
-// Skin crosses the three rotating joints without seams. Slight changes in
-// radius and local colour suggest the folds either side of each knuckle.
-const profile = [
-  [-0.72, 0.03, 0.9],
-  [-0.4, 1.04, 0.98],
-  [-0.12, 1.15, 1],
-  [0, 1.11, 1.015],
-  [0.28, 1, 0.986],
-  [0.62, 0.924, 1],
-  [0.82, 0.934, 0.98],
-  [0.94, 0.98, 0.947],
-  [1, 1, 1.04],
-  [1.09, 0.948, 0.95],
-  [1.23, 0.906, 0.99],
-  [1.57, 0.85, 1],
-  [1.88, 0.865, 0.962],
-  [2, 0.886, 1.025],
-  [2.12, 0.825, 0.975],
-  [2.45, 0.81, 1.015],
-  [2.66, 0.77, 0.995],
-  [2.85, 0.64, 0.984],
-  [2.96, 0.401, 0.962],
-  [3, 0.015, 0.96],
-]
-
-function digit(hand, skin, thumb) {
-  const shape = profile.map(([distance, radius, tint]) => [distance, 0, 0, radius, radius, tint])
-  const { deform, mesh } = sweep(hand, skin, shape, 16, thumb ? -1 : 1)
-  const normal = vec()
-  return ({ points, radius }, bridge) => {
-    profile.forEach(([u, w], i) => {
-      const k = Math.max(0, Math.min(2, Math.floor(u)))
-      const start = points[k],
-        end = points[k + 1]
-      const p = shape[i]
-      for (let j = 0; j < 3; j++) {
-        p[j] = u < 0 ? mix(start[j], bridge[j], -u * 1.295) : mix(start[j], end[j], u - k)
-      }
-      p[3] = radius * w
-      p[4] = p[3] * (thumb ? 1.06 : 0.99)
-      if (thumb && u < 1) {
-        p[3] *= 1.95 - 0.92 * Math.max(u, 0)
-        p[4] *= 1.41 - 0.38 * Math.max(u, 0)
-        if (u < 0) p[2] += 0.012 * u
-      }
-    })
-    deform(shape)
-    if (thumb) {
-      // Blend the thenar eminence into the palm at the base of the thumb.
-      const normals = mesh.geometry.attributes.normal
-      const towardPalm = vec()
-      const vertices = mesh.geometry.attributes.position
-      for (let i = 0; i < 21 * 16; i++) {
-        const f = 1 - ease(9, 21, Math.floor(i / 16))
-        const height = vertices.getY(i) + 0.02
-        towardPalm.set(-0.55, height * 4.2, 0.83).normalize()
-        normal.fromBufferAttribute(normals, i).lerp(towardPalm, f).normalize()
-        normals.setXYZ(i, normal.x, normal.y, normal.z)
-      }
-      normals.needsUpdate = true
-    }
-  }
-}
-
 export function makeHands(scene) {
   const skin = skinMaterial()
   const digitSkin = digitMaterial(skin)
@@ -236,33 +172,10 @@ export function makeHands(scene) {
     root.scale.x = side
     root.add(hand)
     scene.add(root)
-    const palmData = [
-      [0.454, -0.066, 0.254, 0.082, 0.066, 0.79],
-      [0.4, -0.056, 0.225, 0.09, 0.071, 0.99],
-      [0.35, -0.039, 0.186, 0.099, 0.078, 0.99],
-      [0.301, -0.024, 0.143, 0.119, 0.081, 1.01],
-      [0.245, -0.01, 0.09, 0.127, 0.074, 1],
-      [0.188, -0.005, 0.043, 0.126, 0.068, 0.987],
-      [0.15, 0, 0.01, 0.126, 0.055, 0.946],
-      [0.127, 0, -0.012, 0.093, 0.038, 0.876],
-      [0.114, 0, -0.021, 0.004, 0.003, 0.77],
-    ]
-    const palm = sweep(hand, skin, palmData, 32)
-    // Continue the wrist past the base of the hand to a slim rolled cuff.
-    sweep(
-      hand,
-      skin,
-      [
-        [0.349, -0.04, 0.181, 0.088, 0.07],
-        [0.414, -0.058, 0.231, 0.091, 0.074],
-        [0.455, -0.068, 0.258, 0.086, 0.071],
-        [0.493, -0.082, 0.284, 0.089, 0.074],
-        [0.542, -0.091, 0.31, 0.089, 0.079, 0.82],
-      ],
-      20,
-    )
+    const skinMesh = handSurface()
+    hand.add(new T.Mesh(skinMesh.geometry, digitSkin))
     const forearm = ([x, y, z, ...dims]) => [x + 0.118, y - 0.036, z + 0.078, ...dims]
-    const fingers = Array.from({ length: 5 }, (_, i) => digit(hand, digitSkin, i === 4))
+
     const sections = [
       [0.396, -0.054, 0.217, 0.091, 0.079, 0.74],
       [0.407, -0.056, 0.226, 0.1, 0.088, 1],
@@ -310,47 +223,30 @@ export function makeHands(scene) {
       if (!root.visible) return
       const mobile = hands.mobile
       size *= mobile ? 0.82 : 0.956
-      root.position.set(x + side * (1 - reach) * 0.72, mix(0.25, y, reach), z + (1 - reach) * 1.55)
-      hand.rotation.set(turn, 0, tilt)
+      // Approach in an arc. Slow the wrist before contact so the last
+      // third of the movement is mostly finger flexion, not arm travel.
+      const travel = 1 - (1 - reach) ** 2.15
+      const arc = Math.sin(travel * Math.PI)
+      root.position.set(
+        x + side * (1 - travel) * 0.94,
+        mix(0.18, y, travel) + 0.15 * arc,
+        z + (1 - travel) * 1.34 + 0.14 * arc,
+      )
+      hand.rotation.set(turn - 0.18 * arc, 0.21 * arc, tilt - 0.25 * arc)
       hand.scale.setScalar(size)
-      const key = [kind, size, reach, press, angle, Math.round(spin * 8)].join('/')
+      const key = [kind, size, reach, press, angle, spin].join('/')
       if (key !== lastPose) {
         lastPose = key
-        const pose = gripPose(kind, { reach, size, press, angle, spin: Math.round(spin * 8) / 8 })
-        const mid = pose.fingers[1].points[0]
-        const offset = mid[0] - 0.15
-        const depth = mid[2] - 0.01
-        palm.deform(
-          palmData.map(([a, b, c, ...dims], i) => {
-            const weight = ease(1, 6, i)
-            return [a + offset * weight, b, c + depth * weight, ...dims]
-          }),
-        )
-        // Low ridges from the wrist to the four metacarpals.
-        const surface = palm.mesh.geometry
-        const pts = surface.attributes.position
-        for (let i = 0; i < pts.count; i++) {
-          const u = Math.floor(i / 32) / 24
-          const angle = ((i % 32) * Math.PI) / 16
-          if (angle < Math.PI) continue
-          const ridges = Math.cos(4 * Math.PI * Math.cos(angle))
-          const lift = ease(0.09, 0.53, u) * (1 - ease(0.68, 0.91, u))
-          pts.setZ(i, pts.getZ(i) + 0.004 * ridges * lift * Math.sin(angle))
-        }
-        surface.computeVertexNormals()
-        pose.fingers.forEach((joint, i) => {
-          fingers[i](joint, [0.278 + offset * 0.6, joint.points[0][1] * 0.88, 0.115 + depth * 0.55])
-        })
-        fingers[4](pose.thumb, [0.385, -0.038, 0.198])
+        skinMesh.deform(gripPose(kind, { reach, size, press, angle, spin }))
       }
-      const sleeveKey = [size, turn, tilt, mobile, Math.min(0.92, root.position.y)].join('/')
+      const sleeveKey = [size, turn, tilt, reach, mobile, Math.min(0.92, root.position.y)].join('/')
       if (lastSleeve === sleeveKey) return
       lastSleeve = sleeveKey
       for (let i = 0; i < path.length; i++) {
         const s = path[i],
           rest = sections[i]
         point.fromArray(rest).multiplyScalar(size).applyEuler(hand.rotation)
-        const blend = ease(3, 13, i)
+        const blend = ease(4, 15, i)
         const exit = mobile ? 1.26 : 1.09
         s[0] = mix(point.x, rest[0] * exit, blend)
         s[1] = mix(
@@ -358,6 +254,14 @@ export function makeHands(scene) {
           Math.max(0.18 - root.position.y, rest[1] - Math.min(0.92, root.position.y) * 0.18),
           blend,
         )
+        // When lifting a bottle high, keep the upper forearm on a
+        // shallow descent from the cuff instead of buckling at the wrist.
+        if (i > 4 && tilt > 0.12) {
+          const cuff = path[4]
+          const dx = s[0] - cuff[0]
+          const y = cuff[1] + 0.024 * Math.sin(Math.min(Math.PI, dx * 14)) - 0.56 * dx
+          s[1] = mix(s[1], Math.max(0.14 - root.position.y, y), ease(0.12, 0.65, tilt) * ease(4, 8, i))
+        }
         s[2] = mix(point.z, rest[2] * (mobile ? 0.88 : 1), blend)
         s[3] = rest[3] * size
         s[4] = rest[4] * size

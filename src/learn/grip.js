@@ -38,14 +38,19 @@ export function gripPose(kind, { reach = 1, size = 1, press = 0, angle = 0, spin
   const wide = kind === 'bottle' || kind === 'wash' || kind === 'waste'
   const diameter = { bottle: 0.292, wash: 0.26, waste: 0.345, funnel: 0.22 }
   const radius = (diameter[kind] || 0.127) / (2 * size)
-  const close = ease(0.47, 0.98, reach)
+  const close = ease(0.39, 0.94, reach)
   const tension = press * 0.8 + spin * 0.45
   const wrist = valve ? 0.014 : wide ? radius - 0.052 : 0.034
   // Allow the valve pads to follow the lever while the wrist rolls less than the shaft.
   const roll = angle * 0.68
   for (let i = 0; i < 4; i++) {
     const y = [0.096, 0.031, -0.034, -0.095][i]
-    const flex = ease(0.38 - i * 0.05, 0.975 - i * 0.032, reach)
+    // Each knuckle precedes its distal joints. Close the supporting
+    // fingers first and let the thumb oppose the index last.
+    const delay = 0.32 - i * 0.056
+    const flex = ease(delay, delay + 0.49, reach)
+    const middle = ease(delay + 0.095, delay + 0.6, reach)
+    const tipFlex = ease(delay + 0.18, delay + 0.68, reach)
     const free = valve && i > 0
     const r =
       kind === 'flask'
@@ -109,8 +114,8 @@ export function gripPose(kind, { reach = 1, size = 1, press = 0, angle = 0, spin
         base,
         [
           mix(-63 + 5 * i, bends[0] + (valve ? 0 : tension * 2), flex),
-          mix(17 + 3 * i, bends[1] + (valve ? 0 : tension * 3), flex),
-          mix(10 + 2 * i, bends[2] + (valve ? 0 : tension * 4), flex),
+          mix(17 + 3 * i, bends[1] + (valve ? 0 : tension * 3), middle),
+          mix(10 + 2 * i, bends[2] + (valve ? 0 : tension * 4), tipFlex),
         ],
         elevation.map((v) => v * flex + (1 - flex) * (9 - 6 * i)),
       ),
@@ -135,7 +140,9 @@ export function gripPose(kind, { reach = 1, size = 1, press = 0, angle = 0, spin
   const thumb = chain(
     4,
     start,
-    curl.map((a, i) => mix([48, -7, -5][i], a, close)),
+    curl.map((a, i) =>
+      mix([48, -7, -5][i], a, i === 0 ? close : ease(0.4 + i * 0.06, 0.94 + i * 0.03, reach)),
+    ),
     lift,
   )
   return { fingers, thumb }

@@ -1,13 +1,14 @@
 import { makeRoom } from '../lab/scene'
 import * as T from 'three'
 import { buildBench, level } from './apparatus'
+import { pulse } from './motion'
 import { steps } from './teacher'
 
 export function createBench(canvas, marker, run, act) {
   const renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
-    antialias: !matchMedia('(pointer:coarse)').matches,
+    antialias: true,
     powerPreference: 'low-power',
   })
   renderer.localClippingEnabled = true
@@ -97,7 +98,9 @@ export function createBench(canvas, marker, run, act) {
     }
     pointer = null
   })
-  const fullCap = matchMedia('(pointer:coarse)').matches ? 1.35 : 1.5
+  const touch = matchMedia('(pointer:coarse)').matches
+  const fullCap = touch ? 2 : 1.6
+  const floor = touch ? 1.15 : 0.9
   let cap = fullCap,
     frames = 0,
     span = 0
@@ -110,7 +113,7 @@ export function createBench(canvas, marker, run, act) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, cap, Math.sqrt(1550000 / (w * h))))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
-    const scale = Math.min(0.9, 1160 / w)
+    const scale = Math.min(1.5, renderer.getPixelRatio(), 1480 / w)
     renderTarget.setSize(Math.round(w * scale), Math.round(h * scale))
     backgroundDirty = true
     const space = canvas.parentElement.querySelector('.bench-space')
@@ -131,7 +134,8 @@ export function createBench(canvas, marker, run, act) {
     }
     if (!run.zoom && (sx || sy)) orbit(sx * dt * 0.85, sy * dt * 0.5)
     const m = run.motion
-    const filling = m?.step === 0 || m?.step === 3
+    const animating = m && m.progress < 1
+    const filling = animating && (m.step === 0 || m.step === 3)
     const headroom = filling ? 1.05 : run.step === 4 ? 0.52 : run.step >= 9 ? -0.32 : 0
     if (extra !== headroom) {
       extra += (headroom - extra) * (1 - Math.exp(-dt * 9))
@@ -145,18 +149,18 @@ export function createBench(canvas, marker, run, act) {
       flask = T.MathUtils.lerp(fromFlask, Number(view === 'flask'), smooth)
       dirty = true
     }
-    if (!run.active && !run.motion && !moving && cap !== fullCap && transition === 1) {
+    if (!run.active && !animating && !moving && cap !== fullCap && transition === 1) {
       cap = fullCap
       frames = span = 0
       resize()
     }
     if (!moving && !dirty && !run.active && elapsed === run.elapsed) return
-    if ((run.active || run.motion || moving) && dt > 0 && dt < 0.55 && cap > 0.9) {
+    if ((run.active || animating || moving) && dt > 0 && dt < 0.55 && cap > floor) {
       frames++
       span += dt
       if (frames === 14) {
         if (span / frames > 1 / 29) {
-          cap = Math.max(0.9, Math.min(cap, renderer.getPixelRatio()) * 0.8)
+          cap = Math.max(floor, Math.min(cap, renderer.getPixelRatio()) * 0.8)
           resize()
         }
         frames = span = 0
@@ -168,21 +172,36 @@ export function createBench(canvas, marker, run, act) {
     camera.fov = 54 - 16 * t
     camera.updateProjectionMatrix()
     const tilt = 0.168 + pitch * 0.65
-    const k = (distance + extra) * (1 - t)
+    // Lean in on the active vessel during the transfer, then return to
+    // the same eye position. Never pan the worktop or move the apparatus.
+    const pip = m?.step === 1 || m?.step === 6
+    const wash = m?.step === 2
+    const pourAcid = m?.step === 7
+    const focusAction =
+      (pip || wash || pourAcid) && animating
+        ? pulse(0.14, pip ? 0.31 : 0.29, wash ? 0.5 : 0.75, wash ? 0.67 : 0.94, m.progress) * (1 - t)
+        : 0
+    const aimX = focusAction * (pip ? 0.39 : 0.635)
+    const targetDistance = Math.max(pip ? 2.37 : 2.02, (pip ? 1.92 : 1.68) / camera.aspect)
+    const k =
+      (1 - t) * T.MathUtils.lerp(distance + extra, Math.min(distance, targetDistance), focusAction)
     const near = Math.max(0.41, 0.053 + 0.269 / camera.aspect)
     const focus = run.step >= 4 ? level(run.reading) : 1.58
     // Follow the station the flask rests on, ignoring the tiny orbital motion
     // of swirling. A small backward arc clears the stopcock between close-ups.
     const [x, y, z] = bench.points.flask
     const range = Math.max(1.63, 1.06 / camera.aspect)
-    const aimY = (1.025 + extra * 0.32) * (1 - t) + burette * focus + flask * (y + 0.158)
+    const aimY =
+      T.MathUtils.lerp(1.025 + extra * 0.32, pip ? 1.13 : 0.56, focusAction) * (1 - t) +
+      burette * focus +
+      flask * (y + 0.158)
     const arc = 2.5 * burette * flask
     camera.position.set(
-      k * yaw * 0.4 + flask * x,
+      aimX + k * yaw * 0.4 + flask * x,
       aimY + k * Math.sin(tilt) + flask * range * 0.218,
       k * Math.cos(tilt) + near * burette + flask * (z + range) + arc,
     )
-    camera.lookAt(flask * x - yaw * 0.73 * (1 - t), aimY - 0.49 * pitch * (1 - t), flask * z)
+    camera.lookAt(aimX + flask * x - yaw * 0.73 * (1 - t), aimY - 0.49 * pitch * (1 - t), flask * z)
     camera.updateMatrixWorld()
     if (!prior.equals(camera.matrixWorld) || backgroundDirty) {
       prior.copy(camera.matrixWorld)

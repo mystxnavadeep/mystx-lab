@@ -1,0 +1,288 @@
+.game:has(.lesson-intro) > .hands {
+  display: none;
+}
+.lesson-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  overflow: auto;
+  padding: clamp(12px, 3vh, 38px) max(12px, 3vw);
+  background:
+    linear-gradient(110deg, #07152ceb, #0c2e44ad), radial-gradient(ellipse, #17617b77, #020f1de3);
+  color: #f4faff;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+.brief {
+  width: min(100%, 830px);
+  margin: auto;
+  border: 1px solid #85ddf45c;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 0 18%, #113d5394, transparent 55%), #08172cf7;
+  box-shadow: 0 22px 80px #0007;
+  padding: 24px clamp(20px, 3vw, 38px);
+}
+.brief-head,
+.brief-head span,
+.brief-head button,
+.brief-actions,
+.back-intro,
+.brief-route li,
+.brief-route span,
+.brief-method span,
+.brief .safety-note,
+.brief .endpoint-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brief-head {
+  justify-content: space-between;
+  font-size: 14px;
+  color: #98eaf6;
+  font-weight: 600;
+}
+.brief-head button,
+.back-intro {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid #b1d6e83b;
+  color: white;
+  background: #29435863;
+}
+.brief button:hover {
+  filter: brightness(1.17);
+}
+.brief-route {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 23px 0 0;
+  border-bottom: 1px solid #adc9e934;
+}
+.brief-route li {
+  color: #95abc2;
+  font-size: 14px;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  padding: 0 0 16px;
+}
+.brief-route span,
+.brief-method span {
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid #5d809d;
+  font-size: 13px;
+  flex: none;
+}
+.brief-route .reached,
+.brief-method span {
+  color: #62e5ee;
+}
+.brief-route .reached span,
+.brief-method span {
+  background: #1c586c70;
+  border-color: #57dee78a;
+}
+.brief-route [aria-current='step'] {
+  color: #fff;
+  border-color: #5febf6;
+}
+.brief-route [aria-current='step'] span {
+  background: #61e9f2;
+  color: #061a2b;
+}
+.brief-body {
+  padding-top: 28px;
+  display: grid;
+  align-items: center;
+  gap: 24px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.brief-body.page-0,
+.brief-body.page-1 {
+  grid-template-columns: 0.85fr 1.15fr;
+  min-height: 350px;
+}
+.brief-body .titration-art {
+  width: 100%;
+  height: auto;
+  background: radial-gradient(ellipse at 50% 60%, #12617875, transparent 70%);
+}
+.brief-kicker,
+.brief h2 {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #63e9f4;
+}
+.brief-kicker {
+  margin-bottom: 10px;
+}
+.brief h1 {
+  font: 700 clamp(26px, 2.4vw, 34px)/1.17 var(--display);
+  letter-spacing: -0.032em;
+}
+.brief p {
+  color: #c2d8e6;
+  margin-top: 14px;
+}
+.brief .endpoint-note,
+.brief .safety-note {
+  font-size: 14px;
+  color: #def7ff;
+  background: #25436365;
+  padding: 12px;
+  border-radius: 9px;
+}
+.endpoint-note i {
+  width: 12px;
+  height: 12px;
+  background: #ffb4d6;
+  border-radius: 50%;
+  flex: none;
+}
+.safety-note svg {
+  color: #6cf5e3;
+  flex: none;
+}
+.brief-grid,
+.brief-method {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px 36px;
+  margin-top: 22px;
+}
+.brief-grid dl > div,
+.brief-grid ul li {
+  padding: 8px 0;
+  border-bottom: 1px solid #a4cad320;
+  color: #d9ebf6;
+}
+.brief-grid dl > div:last-child,
+.brief-grid ul li:last-child {
+  border-bottom: 0;
+}
+.brief-grid dd {
+  color: #80e3e9;
+  font-size: 14px;
+}
+.brief-grid li {
+  display: flex;
+  gap: 8px;
+}
+.brief-grid li::before {
+  content: '•';
+  color: #69ebf1;
+}
+.brief-method li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.brief-method p {
+  margin: 3px 0 0;
+  font-size: 14px;
+}
+.brief-actions {
+  grid-column: 1/-1;
+  justify-content: space-between;
+  border-top: 1px solid #adc9e928;
+  padding-top: 20px;
+  font-size: 14px;
+}
+.brief-actions .primary {
+  margin: 0 0 0 auto;
+  min-width: 172px;
+  min-height: 46px;
+  gap: 12px;
+}
+@media (max-width: 680px) {
+  .brief {
+    padding: 14px 17px 19px;
+    border-radius: 17px;
+  }
+  .brief-route {
+    gap: 4px;
+    margin-top: 16px;
+  }
+  .brief-route li {
+    flex-direction: column;
+    gap: 6px;
+    font-size: clamp(10px, 2.95vw, 13px);
+    padding-bottom: 10px;
+  }
+  .brief-body.page-0,
+  .brief-body.page-1,
+  .brief-grid,
+  .brief-method {
+    grid-template-columns: 1fr;
+  }
+  .brief-body {
+    padding-top: 19px;
+    gap: 17px;
+    font-size: 14px;
+  }
+  .brief-body .titration-art {
+    height: clamp(112px, 22vh, 183px);
+  }
+  .brief h1 {
+    font-size: 24px;
+  }
+  .brief-grid,
+  .brief-method {
+    margin-top: 14px;
+    gap: 13px;
+  }
+  .brief-grid dd,
+  .brief-method p,
+  .brief .safety-note {
+    font-size: 13px;
+  }
+  .brief-grid dl > div,
+  .brief-grid ul li {
+    padding: 4px 0;
+  }
+  .brief-head {
+    font-size: 12px;
+  }
+  .brief-actions .primary {
+    min-width: 0;
+    font-size: 14px;
+    padding: 0 15px;
+  }
+  .brief-actions {
+    padding-top: 14px;
+  }
+}
+@media (max-width: 680px) {
+  .lesson-intro {
+    padding: 12px;
+  }
+  .brief-body.page-2,
+  .brief-body.page-3 {
+    gap: 12px;
+    padding-top: 14px;
+    line-height: 1.35;
+  }
+  .brief-grid,
+  .brief-method {
+    gap: 10px;
+  }
+  .brief .safety-note {
+    margin-top: 10px;
+    padding: 9px;
+  }
+  .brief-grid dl > div,
+  .brief-grid ul li {
+    padding: 3px 0;
+  }
+  .brief-method p {
+    line-height: 1.4;
+  }
+}

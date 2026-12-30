@@ -24,7 +24,7 @@ test('desktop entry, door, mode previews and free walking', async ({ page }) => 
   await page.keyboard.press('e')
   await expect(page.locator('.hub')).toBeVisible({ timeout: 30000 })
   await page.locator('.Learn').click()
-  await expect(page.locator('.guide')).toContainText('Rinse burette')
+  await expect(page.locator('.lesson-intro h1')).toContainText('molarity')
   await page.getByRole('button', { name: 'Hub', exact: true }).click()
   await page.locator('.Make').click()
   await expect(page.getByText('Coming in Phase 3')).toBeVisible()

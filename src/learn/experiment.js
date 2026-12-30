@@ -42,7 +42,7 @@ export class Experiment {
       step: 0,
       page: 'bench',
       initial: null,
-      start: (4 + Math.floor(Math.random() * 17)) / 20,
+      start: 0,
       drops: 0,
       fraction: 0,
       flow: 'Close',
@@ -162,7 +162,7 @@ export class Experiment {
     if (![5, 12].includes(this.step)) return this.error('early')
     if (
       !Number.isFinite(value) ||
-      Math.abs(value - this.reading) > 0.05000001 ||
+      Math.abs(value - this.reading) > (this.step === 5 ? 0 : 0.05000001) ||
       Math.abs(value * 100 - Math.round(value * 100)) > 1e-7
     ) {
       return this.error(

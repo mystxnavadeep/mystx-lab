@@ -1327,3 +1327,33 @@
     height: 15px;
   }
 }
+
+.rinse-caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  grid-column: 1 / -1;
+  font-weight: 650;
+  font-size: 14px;
+  line-height: 1.22;
+  color: #69eef6;
+  margin: 0 0 5px;
+}
+.rinse-caption.complete {
+  color: #79f6b9;
+}
+@media (max-width: 960px) {
+  .rinse-caption {
+    font-size: 13px;
+    margin: 0 0 3px;
+  }
+  .learn .rinse-caption svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+@media (max-height: 500px) {
+  .rinse-caption {
+    font-size: 12px;
+  }
+}

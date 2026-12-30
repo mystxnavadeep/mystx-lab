@@ -8,9 +8,9 @@ const approx = (got, expected) => assert.ok(Math.abs(got - expected) < 1e-8, got
 function use(r, n = 1) {
   for (let i = 0; i < n; i++) r.act('item', steps[r.step].item)
 }
-function prepare(r, shift = 0) {
+function prepare(r) {
   use(r, 5)
-  r.act('read', r.start + shift)
+  r.act('read', 0)
   use(r, 3)
   r.tick(4.01)
   assert.equal(r.step, 9)
@@ -29,10 +29,14 @@ function titrate(r) {
   assert.equal(r.step, 11)
 }
 function observe(r, shift = 0) {
-  prepare(r, -shift / 2)
+  prepare(r)
   titrate(r)
+  if (shift > 0.05) {
+    r.tick(1.5)
+    r.act('Drop')
+  }
   r.tick(36)
-  r.act('read', r.reading + shift / 2)
+  r.act('read', 20 + shift)
 }
 test('2:5 reaction consumes 0.0004000 mol KMnO4 for 20 mL of 0.0500 M oxalic acid', () => {
   approx(endpoint(0.02), 20)
@@ -182,7 +186,7 @@ test('two trials populate the table and produce a complete, timestamped result',
 })
 test('nonconcordant titres trigger another trial and the closest two are used', () => {
   const r = new Experiment(0.02)
-  for (const delta of [-0.1, 0.1, 0.08]) {
+  for (const delta of [-0.05, 0.1, 0.08]) {
     observe(r, delta)
     if (delta !== 0.08) {
       assert.equal(r.page, 'observations')
@@ -214,29 +218,54 @@ test('teacher explains all 13 steps and answers the four preset doubts', async (
   for (const [q, a] of questions) assert.equal(await teacher.answer(q, {}), a)
   assert.match(steps[2].why, /extra, unmeasured moles/)
 })
-test('four genuine trials can resolve concordance on the last allowed reading', () => {
+test('concordance with an earlier outlier can resolve on the last allowed reading', () => {
   const r = new Experiment(0.02)
-  observe(r, -0.1)
+  r.rows = [{ initial: 0, final: 19.8, titre: 19.8 }]
+  observe(r, -0.05)
   r.act('nextTrial')
-  observe(r, 0.02)
-  r.act('nextTrial')
-  prepare(r, -0.05)
-  titrate(r)
-  r.tick(1.5)
-  r.act('Drop')
-  r.tick(36)
-  r.act('read', r.reading + 0.05)
+  observe(r, 0.1)
   assert.deepEqual(
     r.rows.map((row) => row.titre),
-    [19.9, 20.02, 20.15],
+    [19.8, 19.95, 20.1],
   )
   assert.equal(r.page, 'observations')
   r.act('nextTrial')
   observe(r)
   assert.equal(r.page, 'calculate')
   assert.deepEqual(r.pair.trials, [2, 4])
-  approx(r.pair.mean, 20.01)
+  approx(r.pair.mean, 19.975)
   r.act('calculate', 0.02)
   assert.equal(r.result.correct, true)
   assert.equal(r.log.at(-1).trial, 4)
+})
+
+test('the student must record exactly zero on the first trial, a retry and a repeat', () => {
+  const r = new Experiment(0.02)
+  const check = () => {
+    use(r, 5)
+    assert.equal(r.reading, 0)
+    assert.equal(r.initial, null)
+    for (const input of [0.01, 0.05, -0.01, NaN]) {
+      r.act('read', input)
+      assert.equal(r.step, 5)
+      assert.equal(r.initial, null)
+    }
+    r.act('read', 0)
+    assert.equal(r.initial, 0)
+    use(r, 3)
+    r.tick(4.01)
+  }
+  check()
+  r.act('Swirl')
+  r.act('Open')
+  r.tick(97)
+  assert.equal(r.overshot, true)
+  r.act('redo')
+  check()
+  titrate(r)
+  r.tick(36)
+  r.act('read', 20)
+  assert.deepEqual(r.rows, [{ initial: 0, final: 20, titre: 20 }])
+  r.act('nextTrial')
+  check()
 })

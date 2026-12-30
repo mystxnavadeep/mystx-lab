@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Experiment } from '../src/learn/experiment.js'
-import { dropMotion } from '../src/learn/motion.js'
+import { dropMotion, prepSeconds, prepPoseTime } from '../src/learn/motion.js'
 import { gripPose } from '../src/learn/grip.js'
+import { handSurface } from '../src/learn/handSurface.js'
 import { steps } from '../src/learn/teacher.js'
 
 function ready(truth = 0.02) {
@@ -127,5 +128,41 @@ test('thumb and index follow the valve through the turn on both screen sizes', (
         assert.notDeepEqual(digit.bends, (i ? neutral.thumb : neutral.fingers[0]).bends)
       }
     }
+  }
+})
+
+test('hand skin is a closed surface with finite positions and normals throughout each grip', () => {
+  const { geometry, deform } = handSurface()
+  const { array: triangles } = geometry.index
+  const sides = new Set()
+  for (let i = 0; i < triangles.length; i++) {
+    const a = triangles[i],
+      b = triangles[i % 3 === 2 ? i - 2 : i + 1]
+    sides.add(a + ',' + b)
+  }
+  assert.equal(sides.size, triangles.length)
+  for (const edge of sides) assert.ok(sides.has(edge.split(',').reverse().join(',')))
+  for (const kind of ['valve', 'pipette', 'flask', 'wash', 'bottle', 'funnel', 'waste', 'probe']) {
+    for (const reach of [0, 0.31, 0.65, 0.81, 1]) {
+      deform(gripPose(kind, { size: 0.82, reach, angle: reach, press: 0.6 * reach, spin: reach }))
+      for (const attribute of Object.values(geometry.attributes))
+        assert.ok(attribute.array.every(Number.isFinite))
+      assert.ok(geometry.boundingSphere.radius < 0.8)
+    }
+  }
+  geometry.dispose()
+})
+test('the fingertip curls after the proximal joint and each transfer follows a continuous timeline', () => {
+  const finger = (reach) => gripPose('flask', { reach }).fingers[0].bends
+  assert.notEqual(finger(0.46)[0], finger(0)[0])
+  assert.equal(finger(0.46)[2], finger(0)[2])
+  for (const key of Object.keys(prepSeconds)) {
+    let last = 0
+    for (let i = 0; i <= 500; i++) {
+      const time = prepPoseTime(+key, i / 500)
+      assert.ok(time >= last && time - last < 0.01)
+      last = time
+    }
+    assert.equal(last, 1)
   }
 })

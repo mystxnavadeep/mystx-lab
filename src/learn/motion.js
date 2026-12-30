@@ -6,7 +6,62 @@ export function ease(a, b, t) {
   return f * f * (3 - 2 * f)
 }
 export const pulse = (a, b, c, d, t) => ease(a, b, t) * (1 - ease(c, d, t))
-export const prepSeconds = { 0: 4.8, 1: 4.4, 2: 4.5, 3: 4.6, 4: 1.65, 6: 5.6, 7: 3.9 }
+export const prepSeconds = { 0: 8.8, 1: 6.9, 2: 8.6, 3: 6.9, 4: 2.8, 6: 7.6, 7: 5.4 }
+
+// Map elapsed time to the original animation tracks. Leave time to reach,
+// wrap and release while keeping the liquid, grip and teacher in sync.
+const pouring = [
+  [0.1, 0.035],
+  [0.33, 0.31],
+  [0.68, 0.7],
+  [1, 1],
+]
+const pipetting = [
+  [0.12, 0.05],
+  [0.3, 0.24],
+  [0.53, 0.53],
+  [0.8, 0.8],
+  [0.9, 0.96],
+  [1, 1],
+]
+const rinsing = [
+  [0.1, 0.05],
+  [0.28, 0.245],
+  [0.46, 0.46],
+  [0.53, 0.56],
+  [0.59, 0.59],
+  [0.65, 0.642],
+  [0.75, 0.712],
+  [0.94, 0.965],
+  [1, 1],
+]
+const tracks = [
+  pouring,
+  pipetting,
+  rinsing,
+  pouring,
+  [
+    [0.22, 0.07],
+    [0.81, 0.74],
+    [1, 1],
+  ],
+  null,
+  pipetting,
+]
+export const returnFunnel = (progress) => clamp((progress - 0.78) / 0.22)
+export function prepPoseTime(step, progress) {
+  const track = tracks[step]
+  if (!track) return progress
+  const t = step === 0 ? progress / 0.78 : progress
+  let x = 0,
+    y = 0
+  for (const [time, pose] of track) {
+    if (t <= time) return mix(y, pose, (t - x) / (time - x))
+    x = time
+    y = pose
+  }
+  return 1
+}
 export const gravity = 32.7
 export function dropHeight(origin, age) {
   return origin - (gravity * age * age) / 2

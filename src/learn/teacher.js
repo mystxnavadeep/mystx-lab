@@ -1,27 +1,29 @@
+import { prepPoseTime } from './motion.js'
+
 // Each action names the 3D target and supplies the teacher's instruction and reasoning.
 export const steps = [
   [
     'burette',
     'Rinse burette',
-    'Rinse the burette and tip with a little KMnO₄ solution. Discard the rinse.',
+    'Rinse the burette and tip with KMnO₄. Water left inside would dilute the titrant.',
     'Water left inside would dilute the unknown. Coat the walls and flush the tip with the solution you will deliver.',
   ],
   [
     'pipette',
     'Rinse pipette',
-    'Condition the 20 mL pipette with the 0.0500 M oxalic acid standard. Use a filler. Never pipette by mouth.',
+    'Rinse the pipette with oxalic acid to avoid diluting the sample. Use a filler. Never pipette by mouth.',
     'Residual water would dilute the measured sample, so fewer moles would reach the flask. Never pipette by mouth.',
   ],
   [
     'flask',
     'Rinse flask',
-    'Wash the conical flask with distilled water only. Drain it.',
+    'Rinse the conical flask with distilled water only. Oxalic acid would add unmeasured moles.',
     'Water changes the volume but adds no oxalic acid. Rinsing with oxalic acid would leave extra, unmeasured moles and increase the titre.',
   ],
   [
     'permanganate',
     'Fill burette',
-    'Fill with KMnO₄ through the funnel. Run a little through the tip to expel bubbles.',
+    'Fill with KMnO₄. Flush the tip to remove air bubbles and set the upper meniscus to 0.00 mL.',
     'An air bubble would use part of the measured volume to fill the tip instead of delivering it to the flask.',
   ],
   [
@@ -33,7 +35,7 @@ export const steps = [
   [
     'meniscus',
     'Initial reading',
-    'Read the top of the dark purple meniscus at eye level. The scale increases downwards.',
+    'Read the upper edge of the purple meniscus at eye level. Enter the initial reading shown in the lens.',
     'KMnO₄ is too dark to see the lower meniscus clearly. Use the upper edge for both readings to avoid a systematic error.',
   ],
   [
@@ -101,4 +103,31 @@ export const teacher = {
   async answer(question, context) {
     return questions.find(([q]) => q === question)?.[1] ?? steps[context.step].why
   },
+}
+
+// Captions use the same normalized clock as each glassware animation.
+const rinses = [
+  [
+    [0.3, 'Place the funnel in the burette.'],
+    [0.7, 'Wet the inside of the burette with KMnO₄.'],
+    [1, 'Open the tap and flush the tip into the waste beaker.'],
+  ],
+  [
+    [0.27, 'Fit the filler and dip the pipette into oxalic acid.'],
+    [0.54, 'Use the filler to draw up the standard. Never pipette by mouth.'],
+    [1, 'Drain the rinse into the waste beaker.'],
+  ],
+  [
+    [0.24, 'Bring the wash bottle to the conical flask.'],
+    [0.42, 'Wash the inner walls with distilled water only.'],
+    [0.59, 'Return the wash bottle to the bench.'],
+    [1, 'Swirl and pour the rinse into the waste beaker.'],
+  ],
+]
+
+export function rinseCue(index, progress) {
+  const pose = prepPoseTime(index, progress)
+  if (index === 0 && progress >= 0.78) return 'Put the funnel back on the bench.'
+  if (index === 1 && pose > 0.79) return 'Return the pipette to the bench.'
+  return rinses[index].find(([end]) => pose <= end)[1]
 }

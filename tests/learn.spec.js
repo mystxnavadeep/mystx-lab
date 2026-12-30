@@ -7,7 +7,7 @@ async function enter(page) {
   await page.locator('.chemistry button').click()
   await page.locator('.prompt').click()
   await expect(page.locator('.Learn')).toBeVisible({ timeout: 30000 })
-  // Set a known unknown (0.0200 M) and starting reading (0.60 mL).
+  // Set a known unknown (0.0200 M) and keep the starting reading at zero.
   // Only elapsed chemistry time is accelerated. Animation frames use the browser clock.
   await page.evaluate(() => {
     Math.random = () => 0.5
@@ -15,6 +15,30 @@ async function enter(page) {
     performance.now = () => window.testTime
   })
   await page.locator('.Learn').click()
+  const intro = page.locator('.lesson-intro')
+  await expect(intro).toBeVisible()
+  expect((await intro.boundingBox()).height).toBeCloseTo(
+    (await page.locator('.game').boundingBox()).height,
+    0,
+  )
+  const stages = ['Experiment', 'Aim', 'Materials', 'Procedure']
+  for (const [i, name] of stages.entries()) {
+    await expect(page.locator('.lesson-intro [aria-current=step]')).toContainText(name)
+    await expect(page.locator('.bench-view')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize().width,
+    )
+    if (i === 0) await expect(page.locator('.lesson-intro h1')).toContainText('molarity')
+    if (i === 2) {
+      for (const quantity of ['20.00 mL', '10 mL', '50 mL'])
+        await expect(page.locator('.brief-grid')).toContainText(quantity)
+      await button(page, 'Back').click()
+      await expect(page.locator('.brief-kicker')).toHaveText('Aim of the experiment')
+      await button(page, 'Materials').click()
+    }
+    if (i === 3) await expect(page.locator('.brief-method li')).toHaveCount(6)
+    await button(page, stages[i + 1] || 'Start practical').click()
+  }
   await expect(page.locator('.guide')).toContainText('Step 1 of 13')
 }
 async function advance(page, ms) {
@@ -44,26 +68,32 @@ async function read(page, value, touch = false) {
 }
 
 test('desktop LEARN catches mistakes, recovers, pauses for help and logs each drop', async ({ page }) => {
+  test.setTimeout(145000)
   const errors = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
   page.on('pageerror', (err) => errors.push(err.message))
   await enter(page)
   await button(page, 'Skip').click()
   await expect(page.locator('.guide p')).toContainText('Skipped burette rinse')
   await expect(page.locator('.mentor')).toContainText('Step 2 of 13')
   await next(page).click()
+  await button(page, 'Next · Flask').click()
   await button(page, 'Why?').click()
   await expect(page.locator('.explanation')).toContainText('extra, unmeasured moles')
   await button(page, 'Back to bench').click()
   await expect(page.locator('.learn-dialog')).toHaveCount(0)
   await next(page).click()
+  await button(page, 'Next · Fill burette').click()
   await next(page).click()
   await button(page, 'Read now').click()
   await expect(page.locator('.guide p')).toContainText('drop from the funnel')
   await next(page).click()
   await expect(page.locator('.eye-label')).toBeVisible()
   await read(page, '1.5')
-  await expect(page.locator('.guide p')).toContainText('0.60 mL')
-  await read(page, '0.60')
+  await expect(page.locator('.guide p')).toContainText('0.00 mL')
+  await read(page, '0.00')
   await next(page).click()
   await next(page).click()
   await button(page, 'Open').click()
@@ -102,8 +132,11 @@ test.describe('phone LEARN', () => {
   test('touch controls, doubts, concordant trials, calculation, log and new unknown', async ({
     page,
   }) => {
-    test.setTimeout(150000)
+    test.setTimeout(305000)
     const errors = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text())
+    })
     page.on('pageerror', (err) => errors.push(err.message))
     await enter(page)
     await fits(page)
@@ -140,10 +173,29 @@ test.describe('phone LEARN', () => {
         await button(page, 'Skip').tap()
         await expect(page.locator('.mentor')).toContainText('Step 2 of 13')
       }
-      for (let i = trial === 2 ? 1 : 0; i < 5; i++) await next(page).tap()
+      for (let i = trial === 2 ? 1 : 0; i < 5; i++) {
+        if (i < 3)
+          await expect(page.locator('.rinse-caption')).toContainText(
+            ['KMnO₄', 'oxalic acid', 'distilled water'][i],
+          )
+        await next(page).tap()
+        if (i < 3) {
+          const proceed = button(page, ['Next · Pipette', 'Next · Flask', 'Next · Fill burette'][i])
+          await expect(proceed).toBeVisible({ timeout: 30000 })
+          await expect(page.locator('.mentor')).toContainText('Step ' + (i + 1) + ' of 13')
+          if (i === 0) {
+            await button(page, 'Replay').tap()
+            await expect(page.locator('.rinse-caption')).toContainText('Rinse 1 / 3')
+            await expect(proceed).toBeVisible({ timeout: 30000 })
+          }
+          await proceed.tap()
+        }
+      }
+      await expect(page.locator('.optic strong')).toHaveText('0.00 mL')
+      await expect(page.locator('.read-form input')).toHaveValue('')
       await expect(page.locator('.read-form')).toBeVisible()
       await fits(page)
-      await read(page, '0.60', true)
+      await read(page, '0.00', true)
       for (let i = 0; i < 3; i++) await next(page).tap()
       await advance(page, 4100)
       await expect(page.locator('.guide')).toContainText('Step 10 of 13')
@@ -155,7 +207,7 @@ test.describe('phone LEARN', () => {
       await button(page, 'Close').tap()
       await expect(page.locator('.measurements')).toContainText('19.95 mL')
       await button(page, 'Zoom: Burette').tap()
-      await expect(page.locator('.optic strong')).toHaveText('20.55 mL')
+      await expect(page.locator('.optic strong')).toHaveText('19.95 mL')
       await button(page, 'Zoom: Flask').tap()
       await expect(page.locator('.optic')).toBeHidden()
       await button(page, 'Drop').tap()
@@ -169,7 +221,7 @@ test.describe('phone LEARN', () => {
       await advance(page, 7000)
       await expect(button(page, 'Zoom: Flask')).toBeVisible()
       await expect(page.locator('.guide')).toContainText('Step 13 of 13')
-      await read(page, '20.60', true)
+      await read(page, '20.00', true)
       await expect(page.locator('.review tbody tr')).toHaveCount(trial)
       if (trial === 1) await button(page, 'Start trial 2').tap()
     }

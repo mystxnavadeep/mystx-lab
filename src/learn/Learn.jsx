@@ -1,3 +1,4 @@
+import Intro from './Intro'
 import { Lens } from './Lens'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import {
@@ -25,7 +26,7 @@ import {
 import { createBench } from './bench'
 import { Experiment, MAX_RATE } from './experiment'
 import { format, HOLD } from './chemistry'
-import { steps, groups, questions, teacher } from './teacher'
+import { steps, groups, questions, teacher, rinseCue } from './teacher'
 import { Table, Review, exportLog } from './Review'
 import { prepSeconds } from './motion'
 import './learn.css'
@@ -67,7 +68,7 @@ function ReadForm({ run, act }) {
           min="0"
           max="50"
           step=".01"
-          placeholder="0.00"
+          placeholder={run.step === 5 ? 'Initial' : 'Final'}
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />{' '}
@@ -82,6 +83,8 @@ function ReadForm({ run, act }) {
 
 function Guidance({ run, act, open }) {
   const step = steps[run.step]
+  const cleaning = run.step < 3
+  const rinsed = cleaning && run.motion?.progress === 1
   const reading = run.step === 5 || run.step === 12
   return (
     <aside className="guide glass-card">
@@ -93,7 +96,7 @@ function Guidance({ run, act, open }) {
             Step {run.step + 1} of {steps.length}
           </span>
         </div>
-        <button className="small-btn" disabled={!!run.motion} onClick={() => open('Why?')}>
+        <button className="small-btn" disabled={!!run.motion && !rinsed} onClick={() => open('Why?')}>
           <CircleHelp /> Why?
         </button>
         <button
@@ -107,12 +110,19 @@ function Guidance({ run, act, open }) {
       <div className="progress-track">
         <i style={{ width: ((run.step + 1) * 100) / steps.length + '%' }} />
       </div>
-      <h3>{run.overshot ? 'Endpoint passed' : step.title}</h3>
+      {cleaning && (
+        <div className={'rinse-caption' + (run.motion?.progress === 1 ? ' complete' : '')}>
+          {run.motion?.progress === 1 ? <Check size={16} /> : <Droplets size={16} />}
+          {run.motion?.progress === 1 ? 'Rinsed' : 'Rinse ' + (run.step + 1) + ' / 3'} ·{' '}
+          {['Burette + KMnO₄', 'Pipette + oxalic acid', 'Flask + distilled water'][run.step]}
+        </div>
+      )}
+      {!cleaning && <h3>{run.overshot ? 'Endpoint passed' : step.title}</h3>}
       <p className={run.warning ? 'attention' : ''} aria-live="polite">
         {!run.warning && run.skipped.at(-1) === run.step - 1 && (
           <strong className="skip-notice">Skipped {steps[run.step - 1].item} rinse. </strong>
         )}
-        {run.instruction}
+        {cleaning && run.motion && !rinsed ? rinseCue(run.step, run.motion.progress) : run.instruction}
       </p>
       {run.overshot ? (
         <button className="primary" onClick={() => act('redo')}>
@@ -128,6 +138,15 @@ function Guidance({ run, act, open }) {
             Read meniscus
           </button>
         )
+      ) : rinsed ? (
+        <div className="action-row">
+          <button className="primary" onClick={() => act('continue')}>
+            {['Next · Pipette', 'Next · Flask', 'Next · Fill burette'][run.step]} <ArrowRight />
+          </button>
+          <button className="link-btn skip-button" onClick={() => act('replay')}>
+            Replay
+          </button>
+        </div>
       ) : run.step < 9 ? (
         <div className="action-row">
           <button
@@ -262,6 +281,22 @@ function Session({ paused, leave, repeat, Joystick }) {
   }
   function act(action, value) {
     sync()
+    if (run.motion?.progress === 1 && action === 'continue') {
+      action = 'item'
+      value = run.motion.value
+      run.motion = null
+      run.act(action, value)
+      engine.current?.invalidate()
+      save()
+      refresh()
+      return
+    }
+    if (run.motion?.progress === 1 && action === 'replay') {
+      run.note('replay-rinse')
+      run.motion.progress = 0
+      refresh()
+      return
+    }
     if (run.motion && action !== 'skip') return
     if (action === 'skip' && run.step < 3) run.motion = null
     if (action === 'item' && prepSeconds[run.step] && value === steps[run.step].item) {
@@ -302,14 +337,19 @@ function Session({ paused, leave, repeat, Joystick }) {
       const dt = prev ? (now - prev) / 1000 : 0
       prev = now
       const step = run.step
-      if (run.motion && !pausedRef.current && !document.hidden) {
+      if (run.motion && run.motion.progress < 1 && !pausedRef.current && !document.hidden) {
         const m = run.motion
         m.progress = Math.min(1, m.progress + Math.min(dt, 0.26) / prepSeconds[m.step])
         if (now - updated > 110) {
           updated = now
           refresh()
         }
-        if (m.progress === 1) {
+        if (m.progress === 1 && m.step < 3) {
+          run.note('rinse-complete', { item: m.value })
+          bench.invalidate()
+          save()
+          refresh()
+        } else if (m.progress === 1) {
           run.motion = null
           // Commit only after the moving apparatus is back on the bench.
           sync()
@@ -542,5 +582,7 @@ function Session({ paused, leave, repeat, Joystick }) {
 
 export default function Learn(props) {
   const [id, restart] = useReducer((v) => v + 1, 0)
+  const [ready, setReady] = useState(false)
+  if (!ready) return <Intro start={() => setReady(true)} leave={props.leave} />
   return <Session key={id} repeat={restart} {...props} />
 }
