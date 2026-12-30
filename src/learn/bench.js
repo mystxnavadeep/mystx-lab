@@ -1,3 +1,4 @@
+import { makeRoom } from '../lab/scene'
 import * as T from 'three'
 import { buildBench, level } from './apparatus'
 import { steps } from './teacher'
@@ -9,13 +10,26 @@ export function createBench(canvas, marker, run, act) {
     antialias: !matchMedia('(pointer:coarse)').matches,
     powerPreference: 'low-power',
   })
+  renderer.localClippingEnabled = true
   const scene = new T.Scene()
+  // Reproject the room from exactly the student's pose. Cache only while
+  // the eye is still, so drop and fluid frames don't redraw all cabinets.
+  const room = makeRoom(() => {
+    dirty = backgroundDirty = true
+  }, true)
+  const roomCamera = new T.PerspectiveCamera(54, 1, 0.03, 49)
+  const renderTarget = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace })
+  scene.background = renderTarget.texture
+  const optic = canvas.parentElement.querySelector('.optic')
+  let backgroundDirty = true,
+    moving = false
+  const prior = new T.Matrix4()
   const camera = new T.PerspectiveCamera(54, 1, 0.012, 20)
-  const light = new T.DirectionalLight(0xfff9ef, 2.15)
+  const light = new T.DirectionalLight(0xfff7ed, 2.2)
   light.position.set(-5, 6, 3)
-  const side = new T.DirectionalLight(0xe2faff, 1.04)
+  const side = new T.DirectionalLight(0xe2faff, 1.18)
   side.position.set(5, 4, -2)
-  scene.add(light, side, new T.HemisphereLight(0xfffdf8, 0xf9e3d2, 1.75))
+  scene.add(light, side, new T.HemisphereLight(0xfffdf8, 0xe1b99e, 1.43))
   const bench = buildBench(scene)
   let zoom = 0,
     yaw = 0,
@@ -94,6 +108,9 @@ export function createBench(canvas, marker, run, act) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, cap, Math.sqrt(1550000 / (w * h))))
     renderer.setSize(w, h, false)
     camera.aspect = w / h
+    const scale = Math.min(0.9, 1160 / w)
+    renderTarget.setSize(Math.round(w * scale), Math.round(h * scale))
+    backgroundDirty = true
     const space = canvas.parentElement.querySelector('.bench-space')
     const free = space.clientWidth
     distance = Math.max(
@@ -110,27 +127,30 @@ export function createBench(canvas, marker, run, act) {
   function draw(dt) {
     const aim = run.zoom ? 1 : 0
     if (!aim && (sx || sy)) orbit(sx * dt * 0.85, sy * dt * 0.5)
-    const headroom = run.step === 4 ? 0.54 : 0
+    const m = run.motion
+    const filling = m?.step === 0 || m?.step === 3
+    const headroom = filling ? 1.05 : run.step === 4 ? 0.52 : run.step >= 9 ? -0.32 : 0
     if (extra !== headroom) {
-      extra = clamp(extra + Math.sign(headroom - extra) * Math.min(0.08, dt) * 2.4, 0, 0.54)
+      extra += (headroom - extra) * (1 - Math.exp(-dt * 9))
+      if (Math.abs(headroom - extra) < 0.003) extra = headroom
       dirty = true
     }
     if (zoom !== aim) {
       zoom = clamp(zoom + Math.sign(aim - zoom) * Math.min(0.08, dt) * 1.95, 0, 1)
       dirty = true
     }
-    if (!run.active && cap !== fullCap && zoom === aim) {
+    if (!run.active && !run.motion && !moving && cap !== fullCap && zoom === aim) {
       cap = fullCap
       frames = span = 0
       resize()
     }
-    if (!dirty && !run.active && elapsed === run.elapsed) return
-    if (run.active && dt > 0 && dt < 0.55 && cap > 0.8) {
+    if (!moving && !dirty && !run.active && elapsed === run.elapsed) return
+    if ((run.active || run.motion || moving) && dt > 0 && dt < 0.55 && cap > 0.9) {
       frames++
       span += dt
       if (frames === 14) {
         if (span / frames > 1 / 29) {
-          cap = Math.max(0.8, Math.min(cap, renderer.getPixelRatio()) * 0.8)
+          cap = Math.max(0.9, Math.min(cap, renderer.getPixelRatio()) * 0.8)
           resize()
         }
         frames = span = 0
@@ -138,26 +158,65 @@ export function createBench(canvas, marker, run, act) {
     }
     elapsed = run.elapsed
     const t = zoom ** 2 * (3 - 2 * zoom)
-    bench.update(run, t)
+    moving = bench.update(run, t, Math.min(dt, 0.15))
     camera.fov = 54 - 16 * t
     camera.updateProjectionMatrix()
-    const tilt = 0.252 + pitch,
-      k = (distance + extra) * (1 - t)
-    const near = Math.max(0.213, 0.053 + 0.145 / camera.aspect)
+    const tilt = 0.168 + pitch * 0.65
+    const k = (distance + extra) * (1 - t)
+    const near = Math.max(0.41, 0.053 + 0.269 / camera.aspect)
     const focus = run.step >= 4 ? level(run.reading) : 1.58
-    camera.position.set(
-      k * Math.sin(yaw) * Math.cos(tilt),
-      (1 - t) * 1.045 + k * Math.sin(tilt) + t * focus,
-      k * Math.cos(tilt) * Math.cos(yaw) + near * t,
-    )
-    camera.lookAt(0, 1.045 * (1 - t) + t * focus, 0)
+    const targetY = 1.025 + extra * 0.32
+    const aimY = targetY * (1 - t) + t * focus
+    camera.position.set(k * yaw * 0.4, aimY + k * Math.sin(tilt), k * Math.cos(tilt) + near * t)
+    camera.lookAt(-yaw * 0.73 * (1 - t), aimY - 0.49 * pitch * (1 - t), 0)
+    camera.updateMatrixWorld()
+    if (!prior.equals(camera.matrixWorld) || backgroundDirty) {
+      prior.copy(camera.matrixWorld)
+      roomCamera.position
+        .copy(camera.position)
+        .multiplyScalar(1 / 3)
+        .add(new T.Vector3(-2.48, 0.965, -4.65))
+      roomCamera.quaternion.copy(camera.quaternion)
+      roomCamera.fov = camera.fov
+      roomCamera.aspect = camera.aspect
+      roomCamera.updateProjectionMatrix()
+      renderer.setRenderTarget(renderTarget)
+      renderer.render(room.scene, roomCamera)
+      renderer.setRenderTarget(null)
+      backgroundDirty = false
+    }
     renderer.render(scene, camera)
     const target = bench.points[steps[run.step].item]
     pos.set(...target).project(camera)
     marker.style.left = (pos.x + 1) * 50 + '%'
     marker.style.top = (1 - pos.y) * 50 + '%'
-    marker.hidden = !!(zoom || run.heating || run.overshot)
-    canvas.parentElement.style.backgroundPosition = 50 - 25 * yaw + '% ' + (50 + pitch * 45) + '%'
+    marker.hidden = !!(zoom || m || run.heating || run.overshot || (run.step >= 9 && run.step <= 11))
+    optic.hidden = !!(run.step < 4 || m || run.heating || zoom !== aim || (!run.zoom && run.step < 9))
+    if (!optic.hidden) {
+      const w = canvas.clientWidth,
+        h = canvas.clientHeight
+      pos.set(0, level(run.reading), 0).project(camera)
+      const ox = ((pos.x + 1) * w) / 2,
+        oy = ((1 - pos.y) * h) / 2
+      const free = canvas.parentElement.querySelector('.bench-space').clientWidth
+      const size = Math.min(t ? 170 : 120, free * 0.264, h * 0.3)
+      const x = Math.min((w + free) / 2 - size * 0.6 - 8, ox + size * (t ? 1.27 : 0.97))
+      const y = clamp(oy, size * 0.56 + 9, h - size * 0.6 - 40)
+      optic.style.cssText =
+        'left:' +
+        x +
+        'px;top:' +
+        y +
+        'px;width:' +
+        size +
+        'px;height:' +
+        size +
+        'px;--length:' +
+        Math.hypot(x - ox, y - oy) +
+        'px;--angle:' +
+        Math.atan2(oy - y, ox - x) +
+        'rad'
+    }
     dirty = false
   }
   return {
@@ -186,6 +245,8 @@ export function createBench(canvas, marker, run, act) {
         }
       })
       resources.forEach((r) => r.dispose())
+      room.dispose()
+      renderTarget.dispose()
       renderer.dispose()
     },
   }

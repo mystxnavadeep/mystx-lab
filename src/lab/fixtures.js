@@ -6,7 +6,7 @@ const cap = [0x26313b, 0x21568a, 0xdcdbd1, 0x82422f]
 const amber = [0x804226, 0x552912, 0x735336, 0xa7c2c5]
 const liquid = [0x32adc4, 0x8866b1, 0x85bcc4, 0xd48939]
 
-export function furnish(g) {
+export function furnish(g, station = false) {
   const { add, box, cylinder, frame, shade, panel } = g
 
   function plant(x, z) {
@@ -114,6 +114,7 @@ export function furnish(g) {
   for (const { x, z, w, d } of benches)
     frame(x, 0, z, 0, () => {
       cabinet(w, d, true, false)
+      if (station && x === -2.48 && z === -4.65) return
       const sign = Math.sign(x)
       sink(sign * 0.86, surface, 0.05)
       tubeRack(-sign * 0.69, surface, 0.24)

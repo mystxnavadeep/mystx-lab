@@ -131,7 +131,7 @@ function doorLeaf(g, side) {
   box(center + side * 0.314, 2.487, 0.079, 0.32, 0.083, 0.082, steel, 'metal')
 }
 
-export function makeRoom(onReady) {
+export function makeRoom(onReady, station = false) {
   const scene = new Scene()
   scene.background = new Color(0xf6f6ef)
   scene.fog = new Fog(0xfff9ec, 5, 39)
@@ -145,7 +145,7 @@ export function makeRoom(onReady) {
   g.batch(scene, () => {
     shell(g)
     entrance(g)
-    furnish(g)
+    furnish(g, station)
   })
   const doors = [-1, 1].map((side) => {
     const door = new Group()

@@ -9,7 +9,7 @@ export const steps = [
   [
     'pipette',
     'Rinse pipette',
-    'Condition the 20 mL pipette with the 0.0500 M oxalic acid standard. Use a pipette filler.',
+    'Condition the 20 mL pipette with the 0.0500 M oxalic acid standard. Use a filler. Never pipette by mouth.',
     'Residual water would dilute the measured sample, so fewer moles would reach the flask. Never pipette by mouth.',
   ],
   [
@@ -39,7 +39,7 @@ export const steps = [
   [
     'pipette',
     'Transfer 20.00 mL',
-    'Pipette 20.00 mL of 0.0500 M oxalic acid into the clean flask. Let it drain.',
+    'Pipette 20.00 mL of 0.0500 M oxalic acid into the clean flask. Use the filler, then touch the tip to the inner wall.',
     'The standard gives a known amount of oxalic acid. A volumetric transfer pipette is calibrated to drain, so leave the last film inside.',
   ],
   [

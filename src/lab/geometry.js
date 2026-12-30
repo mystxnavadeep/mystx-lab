@@ -74,6 +74,30 @@ export function builder(onReady) {
           depthWrite: !['shade', 'shadow'].includes(name),
         })
   }
+  // Diffuse light from the west windows across the work islands. Use
+  // world position so the light stays on the surfaces as the student moves.
+  for (const name of ['wall', 'cupboard', 'oak', 'matte', 'ceiling']) {
+    materials[name].onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec3 roomPoint;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nroomPoint=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;',
+        )
+      shader.fragmentShader =
+        'varying vec3 roomPoint;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+      float daylight=1.-smoothstep(-6.,6.,roomPoint.x);
+      float stripe=abs(fract((roomPoint.z-.21*roomPoint.x)*.94)-.5);
+      float beam=smoothstep(.09,.27,stripe)*daylight;
+      float inside=1.-smoothstep(-2.8,-1.6,roomPoint.z);
+      vec3 lightFactor=vec3(.71,.755,.805)+daylight*.19+vec3(.245,.227,.191)*beam;
+      diffuseColor.rgb*=mix(vec3(1.),lightFactor,inside);`,
+        )
+    }
+  }
   materials.glass.side = DoubleSide
   materials.glass.forceSinglePass = true
   const groups = new Map()

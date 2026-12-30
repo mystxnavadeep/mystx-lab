@@ -34,7 +34,14 @@ function wall(c, w, h) {
     fill.addColorStop(pos, color)
   c.fillStyle = fill
   c.fillRect(0, 0, w, h)
-  noise(c, w, h, 8)
+  const edge = c.createLinearGradient(0, 0, w, 0)
+  edge.addColorStop(0, '#55452f34')
+  edge.addColorStop(0.13, '#f6f7ff08')
+  edge.addColorStop(0.76, '#9292940c')
+  edge.addColorStop(1, '#5c544a36')
+  c.fillStyle = edge
+  c.fillRect(0, 0, w, h)
+  noise(c, w, h, 14)
 }
 
 // Prepaint the tile pattern, window light and contact shadows in world space.
@@ -49,7 +56,12 @@ function floor(c, w, h) {
     for (let z = -13; z < 6; z += 0.8) {
       c.fillStyle = 'rgba(255,249,235,' + (0.05 + Math.random() * 0.11) + ')'
       c.fillRect(x, z, 0.8, 0.8)
-      c.lineWidth = 0.01
+      const sheen = c.createLinearGradient(x, z, x + 0.69, z + 0.66)
+      sheen.addColorStop(0, '#fffaf315')
+      sheen.addColorStop(0.83, '#87766212')
+      c.fillStyle = sheen
+      c.fillRect(x, z, 0.8, 0.8)
+      c.lineWidth = 0.012
       c.strokeStyle = '#968f82'
       c.strokeRect(x, z, 0.8, 0.8)
       c.strokeStyle = '#fff8'
@@ -110,7 +122,14 @@ function oak(c, w, h) {
     c.bezierCurveTo(x - 5, h * 0.33, x + 9, h * 0.47, x + 3, h)
     c.stroke()
   }
-  noise(c, w, h, 12)
+  for (let i = 0; i < 16; i++) {
+    const x = (i * w) / 15
+    c.fillStyle = '#50280829'
+    c.fillRect(x, 0, 1, h)
+    c.fillStyle = '#fff0d128'
+    c.fillRect(x + 1, 0, 1, h)
+  }
+  noise(c, w, h, 21)
 }
 
 // Cabinet bevels and the soft shade under each worktop/shelf are baked once.
@@ -132,6 +151,7 @@ function paintPanel(c, w, h) {
   c.strokeStyle = '#ffffff73'
   c.lineWidth = 2
   c.strokeRect(3, 3, w - 6, h - 6)
+  noise(c, w, h, 7)
 }
 
 function softShadow(c, w, h) {

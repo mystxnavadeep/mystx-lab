@@ -2,7 +2,7 @@ import { bestPair, colour, DROP, endpoint, evaluate, fadeTime, HOLD, roundML } f
 import { steps } from './teacher.js'
 
 const rates = { Open: 30, Slow: 4, Close: 0 } // drops / second
-const flows = [...Object.keys(rates), 'Drop']
+const flows = [...Object.keys(rates), 'Drop', 'rate']
 const rinseErrors = [
   'Water in the burette dilutes KMnO₄. Rinse the burette and its tip with KMnO₄ first.',
   'Water inside the pipette dilutes the standard. Rinse with oxalic acid before measuring it.',
@@ -45,6 +45,9 @@ export class Experiment {
       drops: 0,
       fraction: 0,
       flow: 'Close',
+      customRate: 0,
+      recentDrops: [],
+      colourSince: -1,
       swirl: false,
       hold: 0,
       heating: false,
@@ -68,13 +71,16 @@ export class Experiment {
   get overshot() {
     return this.colour === 'overshot'
   }
+  get rate() {
+    return this.flow === 'Custom' ? this.customRate : rates[this.flow]
+  }
   get active() {
     return (
       this.heating ||
       this.flow !== 'Close' ||
       this.swirl ||
       this.wetUntil > this.elapsed ||
-      this.elapsed - this.lastDrop < 0.4
+      this.elapsed - this.lastDrop < 1.1
     )
   }
   get dropwise() {
@@ -83,7 +89,7 @@ export class Experiment {
   get suggestedControl() {
     if (this.overshot) return null
     if (this.step === 11 && this.flow !== 'Close') return 'Close'
-    if (this.step === 10 && this.flow === 'Open') return 'Slow'
+    if (this.step === 10 && this.rate > 4) return 'Slow'
     if (this.dropwise) return 'Drop'
     return null
   }
@@ -95,7 +101,7 @@ export class Experiment {
       return this.flow === 'Close'
         ? 'Open the tap. Watch how the first purple drops fade more slowly than later ones.'
         : 'Keep swirling. Watch the flask for lingering colour. Be ready to slow the flow.'
-    if (this.step === 10 && this.flow === 'Open')
+    if (this.step === 10 && this.rate > 4)
       return 'Switch to Slow now. Watch the flask and finish one drop at a time.'
     if (this.dropwise) return 'Use Drop now. Wait for each purple streak to clear before adding another.'
     if (this.step === 11 && this.flow !== 'Close')
@@ -177,6 +183,10 @@ export class Experiment {
     }
     if (this.overshot) return
     this.warning = null
+    if (action === 'rate' && Number.isFinite(value)) {
+      value = Math.max(0, Math.min(30, Math.round(value)))
+      if (!value) action = 'Close'
+    }
     if (action === 'Close') {
       this.flow = 'Close'
       this.fraction = 0
@@ -230,6 +240,11 @@ export class Experiment {
       if (action === 'Swirl') {
         this.swirl = !this.swirl
         if (!this.swirl) this.hold = 0
+      } else if (action === 'rate') {
+        if (Number.isFinite(value)) {
+          this.customRate = value
+          this.flow = 'Custom'
+        }
       } else if (action === 'Drop') {
         this.flow = 'Close'
         this.fraction = 0
@@ -241,7 +256,11 @@ export class Experiment {
     }
   }
   deliver() {
+    const before = this.colour
     this.drops++
+    if (before !== this.colour) this.colourSince = this.elapsed
+    this.recentDrops.push(this.elapsed)
+    if (this.recentDrops.length > 12) this.recentDrops.shift()
     this.lastDrop = this.elapsed
     this.hold = 0
     this.unmixed = Math.min(1, this.unmixed + 0.24)
@@ -259,7 +278,7 @@ export class Experiment {
   tick(seconds) {
     // Integrate up to each next drop, even if a low frame rate spans multiple drops.
     while (seconds > 1e-9) {
-      const rate = rates[this.flow]
+      const rate = this.rate
       const dt = rate ? Math.min(seconds, (1 - this.fraction) / rate) : seconds
       this.elapsed += dt
       seconds -= dt

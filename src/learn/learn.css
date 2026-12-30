@@ -5,7 +5,7 @@
   --bright: #6df3f5;
   position: absolute;
   inset: 0;
-  background: #c2c4bf url('/classroom.webp') center/cover;
+  background: #d4d7d7;
   color: #f5faff;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -38,9 +38,7 @@
   inset: 0;
   overflow: hidden;
   isolation: isolate;
-  background:
-    linear-gradient(#152e450c, #13223403 50%, #281d200d),
-    url('/classroom.webp') center/cover;
+  background: #d4d7d7;
 }
 .game .bench-view canvas {
   position: absolute;
@@ -391,18 +389,6 @@
   gap: 14px;
   padding: 13px;
   align-items: center;
-}
-.tap-title {
-  font-weight: 650;
-  line-height: 1.5;
-  padding-left: 5px;
-  min-width: 78px;
-}
-.tap-title span {
-  display: block;
-  font-size: 12px;
-  color: #95f5f8;
-  font-weight: 500;
 }
 .flow {
   display: flex;
@@ -758,7 +744,6 @@
   }
   .stages,
   .ask-btn,
-  .tap-title,
   .measurements .panel-title,
   .measurements > div:nth-child(2),
   .measurements span svg {
@@ -983,7 +968,6 @@
     --side: clamp(202px, 26vw, 240px);
   }
   .stages,
-  .tap-title,
   .measurements .panel-title,
   .ask-btn,
   .guide h3,
@@ -1116,5 +1100,199 @@
   }
   .learn .primary {
     font-size: 12px;
+  }
+}
+
+/* The glass is a projected callout. The camera and all 3D objects share world space. */
+.optic {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  isolation: isolate;
+}
+.optic::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 1px;
+  width: var(--length);
+  background: #54f7ff;
+  box-shadow: 0 0 6px #18c3cf;
+  transform-origin: 0 50%;
+  transform: rotate(var(--angle));
+  z-index: -1;
+}
+.optic .lens-edge {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid #61fbff;
+  outline: 1px solid #c2ffff;
+  outline-offset: 4px;
+  box-shadow:
+    0 0 18px #18d8f884,
+    0 5px 13px #00162455;
+  backdrop-filter: blur(4px);
+}
+.optic strong {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #08273eea;
+  color: white;
+  font-size: 15px;
+  font-weight: 650;
+  border: 1px solid #64e9f5;
+  border-radius: 8px;
+  padding: 4px 10px;
+  box-shadow: 0 3px 9px #041a3140;
+}
+.flow-speed {
+  display: grid;
+  gap: 1px;
+  min-width: 186px;
+  color: #c9e1f6;
+  font-size: 12px;
+}
+.flow-speed span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.flow-speed b {
+  color: var(--bright);
+  font-weight: 600;
+}
+.flow-speed input[type='range'] {
+  margin: 0;
+  background: none;
+  height: 24px;
+  appearance: auto;
+  padding: 0;
+  accent-color: #45e7fb;
+  cursor: pointer;
+  touch-action: none;
+}
+.flow-speed input:disabled {
+  opacity: 0.6;
+}
+.dosing .stages {
+  display: none;
+}
+.dosing .measurements {
+  top: var(--pad);
+  padding: 16px;
+}
+@media (min-width: 961px) {
+  .learn {
+    --side: clamp(238px, 19.6vw, 300px);
+    --panel: linear-gradient(120deg, #122a40ed, #071a31e6);
+  }
+  .learn .glass-card {
+    border-radius: 14px;
+  }
+  .dosing .measurements {
+    gap: 12px;
+  }
+  .dosing .panel-title {
+    display: flex;
+  }
+  .dosing .measurements > div:last-child {
+    padding-top: 10px;
+    border-top: 1px solid #c3eaff45;
+  }
+  .learn .tap-panel {
+    gap: 10px;
+  }
+  .learn .flow button,
+  .learn .swirl {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 960px) and (orientation: portrait), (max-width: 640px) {
+  .learn .measurements {
+    top: auto;
+    padding: 5px 9px;
+  }
+  .measurements .current-reading {
+    display: none !important;
+  }
+  .tap-panel {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 2px;
+  }
+  .flow-speed {
+    width: 100%;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .flow-speed span {
+    gap: 8px;
+  }
+  .flow-speed b {
+    min-width: 62px;
+  }
+  .learn .joystick {
+    bottom: calc(119px + env(safe-area-inset-bottom));
+  }
+  .camera-tools {
+    bottom: calc(122px + env(safe-area-inset-bottom));
+  }
+  .optic strong {
+    font-size: 12px;
+    padding: 3px 8px;
+  }
+}
+@media (min-width: 641px) and (max-width: 960px) and (orientation: landscape),
+  (min-width: 641px) and (max-height: 575px) {
+  .learn .measurements {
+    top: 50px;
+    padding: 9px;
+    gap: 4px;
+  }
+  .flow-speed {
+    min-width: 109px;
+    font-size: 10px;
+  }
+  .flow-speed span {
+    font-size: 0;
+  }
+  .flow-speed b {
+    font-size: 11px;
+  }
+  .flow-speed input[type='range'] {
+    height: 17px;
+  }
+  .optic strong {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1040px) {
+  .learn .tap-panel svg {
+    display: none;
+  }
+}
+@media (max-height: 756px) and (max-width: 640px) {
+  .guide {
+    padding-block: 6px;
+  }
+  .guide p {
+    font-size: 12px;
+  }
+  .bench-bar {
+    padding-block: 3px;
+  }
+  .guide .primary {
+    min-height: 32px;
+    padding-block: 4px;
   }
 }

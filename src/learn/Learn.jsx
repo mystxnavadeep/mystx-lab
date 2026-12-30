@@ -1,3 +1,4 @@
+import { Lens } from './Lens'
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -26,6 +27,7 @@ import { Experiment } from './experiment'
 import { format, HOLD } from './chemistry'
 import { steps, groups, questions, teacher } from './teacher'
 import { Table, Review, exportLog } from './Review'
+import { prepSeconds } from './motion'
 import './learn.css'
 
 const targets = {
@@ -91,7 +93,7 @@ function Guidance({ run, act, open }) {
             Step {run.step + 1} of {steps.length}
           </span>
         </div>
-        <button className="small-btn" onClick={() => open('Why?')}>
+        <button className="small-btn" disabled={!!run.motion} onClick={() => open('Why?')}>
           <CircleHelp /> Why?
         </button>
         <button
@@ -125,17 +127,34 @@ function Guidance({ run, act, open }) {
         )
       ) : run.step < 9 ? (
         <div className="action-row">
-          <button className="primary" disabled={run.heating} onClick={() => act('item', step.item)}>
-            {run.heating ? 'Warming · ' + Math.round(run.temperature) + ' °C' : step.title}
-            {!run.heating && <ArrowRight />}
+          <button
+            className="primary"
+            style={
+              run.motion
+                ? {
+                    backgroundImage:
+                      'linear-gradient(to right, #8dfff4 ' + run.motion.progress * 100 + '%, #88b4c5 0)',
+                    opacity: 1,
+                  }
+                : undefined
+            }
+            disabled={run.heating || !!run.motion}
+            onClick={() => act('item', step.item)}
+          >
+            {run.motion
+              ? run.motion.label
+              : run.heating
+                ? 'Warming · ' + Math.round(run.temperature) + ' °C'
+                : step.title}
+            {!run.heating && !run.motion && <ArrowRight />}
           </button>
           {run.step < 3 && (
-            <button className="link-btn" onClick={() => act('skip')}>
+            <button className="link-btn" disabled={!!run.motion} onClick={() => act('skip')}>
               Skip
             </button>
           )}
           {run.step === 4 && (
-            <button className="link-btn" onClick={() => act('read')}>
+            <button className="link-btn" disabled={!!run.motion} onClick={() => act('read')}>
               Read now
             </button>
           )}
@@ -240,7 +259,14 @@ function Session({ paused, leave, repeat, Joystick }) {
   }
   function act(action, value) {
     sync()
-    run.act(action, value)
+    if (run.motion) return
+    if (action === 'item' && prepSeconds[run.step] && value === steps[run.step].item) {
+      run.warning = null
+      run.zoom = false
+      engine.current?.center()
+      run.motion = { step: run.step, progress: 0, value, label: steps[run.step].title + '…' }
+      run.note('begin-preparation', { value })
+    } else run.act(action, value)
     engine.current?.invalidate()
     save()
     refresh()
@@ -272,6 +298,23 @@ function Session({ paused, leave, repeat, Joystick }) {
       const dt = prev ? (now - prev) / 1000 : 0
       prev = now
       const step = run.step
+      if (run.motion && !pausedRef.current && !document.hidden) {
+        const m = run.motion
+        m.progress = Math.min(1, m.progress + Math.min(dt, 0.26) / prepSeconds[m.step])
+        if (now - updated > 110) {
+          updated = now
+          refresh()
+        }
+        if (m.progress === 1) {
+          run.motion = null
+          // Commit only after the moving apparatus is back on the bench.
+          sync()
+          run.act('item', m.value)
+          bench.invalidate()
+          save()
+          refresh()
+        } else bench.invalidate()
+      }
       if (run.active) sync()
       if ((run.active || step !== run.step || wasActive) && !pausedRef.current && run.page === 'bench') {
         if (now - updated > 90 || step !== run.step || !run.active) {
@@ -285,6 +328,7 @@ function Session({ paused, leave, repeat, Joystick }) {
       frame = requestAnimationFrame(draw)
     }
     const visibility = () => {
+      prev = 0
       last.current = performance.now()
       run.note(document.hidden ? 'pause' : 'resume')
       save()
@@ -305,11 +349,12 @@ function Session({ paused, leave, repeat, Joystick }) {
   const target = steps[run.step].item
   const benchMode = run.page === 'bench'
   return (
-    <div className="learn">
+    <div className={'learn' + (run.step >= 9 ? ' dosing' : '')}>
       <div className="workstation" inert={!benchMode}>
         <div className="bench-view">
           <canvas ref={canvas} aria-label="Interactive titration apparatus" />
           <div className="bench-space" />
+          <Lens value={run.reading} />
           <button
             ref={marker}
             className={'beacon ' + target}
@@ -366,6 +411,10 @@ function Session({ paused, leave, repeat, Joystick }) {
             <span>Initial</span>
             <b>{format(run.initial)} mL</b>
           </div>
+          <div className="current-reading">
+            <span>Current</span>
+            <b>{run.step >= 4 ? format(run.reading) : '—'} mL</b>
+          </div>
           <div>
             <span>Delivered</span>
             <b>{format(run.volume)} mL</b>
@@ -402,24 +451,36 @@ function Session({ paused, leave, repeat, Joystick }) {
           >
             <Crosshair />
           </button>
-          <button className="glass-btn" onClick={() => act('zoom')}>
+          <button className="glass-btn" disabled={!!run.motion} onClick={() => act('zoom')}>
             {run.zoom ? <ZoomOut /> : <ZoomIn />}
             {run.zoom ? 'Bench' : 'Zoom'}
           </button>
         </div>
         {!run.zoom && <Joystick engine={engine} />}
         <div className="tap-panel glass-card">
-          <div className="tap-title">
-            Stopcock{' '}
+          <label className="flow-speed">
             <span>
-              {run.flow === 'Close' ? 'Closed' : run.flow === 'Slow' ? '0.20 mL/s' : '1.50 mL/s'}
+              Stopcock flow{' '}
+              <b>
+                {run.rate} {run.rate === 1 ? 'drop' : 'drops'}/s
+              </b>
             </span>
-          </div>
+            <input
+              aria-label="Flow in drops per second"
+              type="range"
+              min="0"
+              max="30"
+              step="1"
+              value={run.rate}
+              disabled={run.overshot || !!run.motion || run.step < 9 || run.step === 12}
+              onChange={(e) => act('rate', Number(e.target.value))}
+            />
+          </label>
           <div className="flow">
             {flowButtons.map(([name, Icon]) => (
               <button
                 key={name}
-                disabled={run.overshot}
+                disabled={run.overshot || !!run.motion}
                 aria-pressed={run.flow === name}
                 className={run.suggestedControl === name ? 'urgent' : ''}
                 onClick={() => act(name)}
@@ -431,7 +492,7 @@ function Session({ paused, leave, repeat, Joystick }) {
           </div>
           <button
             className="swirl"
-            disabled={run.overshot}
+            disabled={run.overshot || !!run.motion}
             aria-pressed={run.swirl}
             onClick={() => act('Swirl')}
           >
