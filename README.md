@@ -4,7 +4,7 @@ MystX Lab is a browser-based virtual science lab for first- and second-year Inte
 
 [Open MystX Lab on Cloudflare](https://mystx-lab-phase1.peedavan630.workers.dev/)
 
-[Open the ChatGPT Sites mirror](https://mystx-lab.mystx-5309.chatgpt.site/)
+[Archived Phase 2.5 on ChatGPT Sites](https://mystx-lab.mystx-5309.chatgpt.site/)
 
 ## Phase 2.6 practical
 
