@@ -47,3 +47,19 @@ export function pipettePath(t, rinse) {
     squeeze: pulse(0.23, 0.3, 0.32, 0.45, t) + pulse(0.643, 0.668, 0.728, 0.754, t),
   }
 }
+
+// Stretch the viewing time of discrete drops, retaining a parabolic path.
+// A pendant bead swells at the nozzle before it detaches.
+export function dropMotion(age, surface, discrete) {
+  const origin = 0.685
+  const delay = discrete ? 0.11 : 0
+  const speed = discrete ? 0.57 : 1
+  const time = Math.max(0, age - delay) * speed
+  const impact = delay + flight(Math.max(0, origin - surface)) / speed
+  return {
+    height: dropHeight(origin, time),
+    swell: discrete ? 0.36 + 0.64 * ease(0, delay, age) : 1,
+    impact,
+    since: age - impact,
+  }
+}

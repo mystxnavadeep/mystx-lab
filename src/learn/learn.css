@@ -1296,3 +1296,34 @@
     padding-block: 4px;
   }
 }
+
+.learn .skip-button {
+  min-width: 55px;
+  border: 1px solid #7fcbda70;
+  background: #24435a;
+}
+.learn .skip-notice {
+  color: #ffd6a8;
+}
+.learn .camera-tools .zoom-button {
+  min-width: 135px;
+  padding: 0 10px;
+}
+@media (max-width: 1160px) {
+  .learn .camera-tools {
+    gap: 5px;
+    display: grid;
+    justify-items: end;
+  }
+  .learn .camera-tools .zoom-button {
+    width: auto;
+    min-width: 108px;
+    font-size: 12px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  .learn .zoom-button svg {
+    width: 15px;
+    height: 15px;
+  }
+}

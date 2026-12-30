@@ -1,7 +1,8 @@
 import { bestPair, colour, DROP, endpoint, evaluate, fadeTime, HOLD, roundML } from './chemistry.js'
 import { steps } from './teacher.js'
 
-const rates = { Open: 30, Slow: 4, Close: 0 } // drops / second
+export const MAX_RATE = 12
+const rates = { Open: MAX_RATE, Slow: 2, Close: 0 } // drops / second
 const flows = [...Object.keys(rates), 'Drop', 'rate']
 const rinseErrors = [
   'Water in the burette dilutes KMnO₄. Rinse the burette and its tip with KMnO₄ first.',
@@ -55,7 +56,9 @@ export class Experiment {
       unmixed: 0,
       lastDrop: -1,
       warning: null,
-      zoom: false,
+      view: 'bench',
+      lastSingle: -Infinity,
+      skipped: [],
       wetUntil: 0,
     })
   }
@@ -71,8 +74,22 @@ export class Experiment {
   get overshot() {
     return this.colour === 'overshot'
   }
+  get zoom() {
+    return this.view !== 'bench'
+  }
+  get nextView() {
+    return { bench: 'burette', burette: 'flask', flask: 'bench' }[this.view]
+  }
+  get singlePending() {
+    return this.elapsed - this.lastSingle < 0.72
+  }
   get rate() {
-    return this.flow === 'Custom' ? this.customRate : rates[this.flow]
+    const requested = this.flow === 'Custom' ? this.customRate : rates[this.flow]
+    // In LEARN, limit even the slider as lingering colour becomes visible.
+    // The tap stays open until the student closes it. Two excess drops
+    // are still an overshoot, but there are four seconds to react.
+    if (this.step === 11 || this.dropwise) return Math.min(requested, 0.5)
+    return this.step === 10 ? Math.min(requested, 4) : requested
   }
   get active() {
     return (
@@ -80,17 +97,17 @@ export class Experiment {
       this.flow !== 'Close' ||
       this.swirl ||
       this.wetUntil > this.elapsed ||
-      this.elapsed - this.lastDrop < 1.1
+      this.elapsed - this.lastDrop < 1.55
     )
   }
   get dropwise() {
-    return this.step === 10 && endpoint(this.truth) - this.volume < 0.55
+    return this.step === 10 && endpoint(this.truth) - this.volume <= 0.5 + 1e-9
   }
   get suggestedControl() {
     if (this.overshot) return null
     if (this.step === 11 && this.flow !== 'Close') return 'Close'
-    if (this.step === 10 && this.rate > 4) return 'Slow'
-    if (this.dropwise) return 'Drop'
+    if (this.step === 10 && this.rate > 2) return 'Slow'
+    if (this.dropwise) return this.flow === 'Close' ? 'Drop' : 'Close'
     return null
   }
   get instruction() {
@@ -101,9 +118,14 @@ export class Experiment {
       return this.flow === 'Close'
         ? 'Open the tap. Watch how the first purple drops fade more slowly than later ones.'
         : 'Keep swirling. Watch the flask for lingering colour. Be ready to slow the flow.'
-    if (this.step === 10 && this.rate > 4)
-      return 'Switch to Slow now. Watch the flask and finish one drop at a time.'
-    if (this.dropwise) return 'Use Drop now. Wait for each purple streak to clear before adding another.'
+    if (this.step === 10 && this.rate > 2)
+      return 'Switch to Slow now. Zoom in on the flask to watch the colour change.'
+    if (this.step === 10 && !this.dropwise && this.flow !== 'Close')
+      return 'Keep swirling. Watch how long the purple streaks take to fade.'
+    if (this.dropwise)
+      return this.flow !== 'Close'
+        ? 'Close the tap. Now use Drop, one drop at a time. Let each streak fade.'
+        : 'Use Drop once. Swirl and wait for the purple streak to fade before adding another.'
     if (this.step === 11 && this.flow !== 'Close')
       return 'Pale pink! Close the stopcock now to avoid overshooting.'
     if (this.step === 11 && !this.swirl) return 'Tap Swirl to mix evenly and start the 30-second check.'
@@ -131,7 +153,8 @@ export class Experiment {
   advance() {
     this.step++
     this.warning = null
-    this.zoom = this.step === 5 || this.step === 12
+    if (this.step === 5 || this.step === 12) this.view = 'burette'
+    else if (this.step < 10) this.view = 'bench'
     this.note('step', { target: steps[this.step].item })
   }
   record(value) {
@@ -157,7 +180,7 @@ export class Experiment {
       this.rows.push(row)
       this.pair = bestPair(this.rows)
       this.page = this.pair?.concordant || this.rows.length === 4 ? 'calculate' : 'observations'
-      this.zoom = false
+      this.view = 'bench'
     }
   }
   act(action, value) {
@@ -173,18 +196,19 @@ export class Experiment {
     }
     if (this.page !== 'bench') return
     if (action === 'redo' && this.overshot) return this.resetTrial()
-    if (action === 'zoom') {
-      this.zoom = !this.zoom
+    if (action === 'zoom' || action === 'readView') {
+      this.view = action === 'readView' ? 'burette' : this.nextView
+      this.note('camera', { view: this.view })
       return
     }
     if (action === 'recenter') {
-      this.zoom = false
+      this.view = 'bench'
       return
     }
     if (this.overshot) return
     this.warning = null
     if (action === 'rate' && Number.isFinite(value)) {
-      value = Math.max(0, Math.min(30, Math.round(value)))
+      value = Math.max(0, Math.min(MAX_RATE, Math.round(value * 2) / 2))
       if (!value) action = 'Close'
     }
     if (action === 'Close') {
@@ -192,10 +216,17 @@ export class Experiment {
       this.fraction = 0
       return
     }
+    if (action === 'skip') {
+      if (this.step >= 3) return
+      const step = this.step
+      this.error('rinse-' + step, rinseErrors[step])
+      this.skipped.push(step)
+      this.advance()
+      return
+    }
     if (
       this.step < 3 &&
-      (action === 'skip' ||
-        flows.includes(action) ||
+      (flows.includes(action) ||
         action === 'read' ||
         (action === 'item' && value !== steps[this.step].item))
     ) {
@@ -215,7 +246,7 @@ export class Experiment {
         return
       }
       if (this.step === 5 || this.step === 12) {
-        this.zoom = true
+        this.view = 'burette'
         return
       }
       if (this.step >= 9) return this.act(this.step === 11 ? 'Swirl' : 'Drop')
@@ -248,6 +279,8 @@ export class Experiment {
       } else if (action === 'Drop') {
         this.flow = 'Close'
         this.fraction = 0
+        if (this.singlePending) return
+        this.lastSingle = this.elapsed
         this.deliver()
       } else {
         this.flow = action
@@ -259,7 +292,7 @@ export class Experiment {
     const before = this.colour
     this.drops++
     if (before !== this.colour) this.colourSince = this.elapsed
-    this.recentDrops.push(this.elapsed)
+    this.recentDrops.push({ time: this.elapsed, discrete: this.rate <= 2 })
     if (this.recentDrops.length > 12) this.recentDrops.shift()
     this.lastDrop = this.elapsed
     this.hold = 0
@@ -267,11 +300,10 @@ export class Experiment {
     this.note('drop', { source: this.flow === 'Close' ? 'single' : this.flow, colour: this.colour })
     if (this.overshot) {
       this.flow = 'Close'
-      this.zoom = false
       this.swirl = false
       return this.error('excess')
     }
-    if (this.step === 9 && endpoint(this.truth) - this.volume <= 3.5) this.advance()
+    if (this.step === 9 && endpoint(this.truth) - this.volume <= 3.5 + 1e-9) this.advance()
     if (this.step === 10 && this.colour === 'pink') this.advance()
     if (!this.swirl && this.warning !== mistakeText.unmixed) this.error('unmixed')
   }

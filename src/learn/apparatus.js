@@ -2,6 +2,7 @@ import { makeHands } from './hands'
 import { flaskFluid } from './fluids'
 import { finish, walnut } from './finish'
 import { clamp, mix, ease, pulse, pipettePath, inlet } from './motion'
+import { MAX_RATE } from './experiment.js'
 import * as T from 'three'
 
 function texture(w, h, paint) {
@@ -476,7 +477,8 @@ export function buildBench(scene) {
     valveAngle = 0,
     phase = 0,
     grip = 0
-  function update(run, zoom, dt) {
+  function update(run, zoom, dt, mobile) {
+    hands.mobile = mobile
     const m = run.motion,
       step = run.step,
       a = m?.step,
@@ -514,7 +516,7 @@ export function buildBench(scene) {
         funnel.position.x - 0.062,
         funnel.position.y + 0.264 * Math.cos(funnel.rotation.z),
         funnel.position.z,
-        { reach },
+        { reach, kind: 'funnel' },
       )
     }
     const flush = filling ? pulse(0.714, 0.75, 0.86, 0.9, t) : 0
@@ -533,9 +535,10 @@ export function buildBench(scene) {
     top.position.y = y
     glint.position.y = y
     points.meniscus[1] = y
-    const single = run.rate === 0 ? pulse(0, 0.08, 0.12, 0.24, time - run.lastDrop) : 0
-    const turn = (Math.sqrt(run.rate / 30) + single * 0.65 + flush) * 1.45
+    const single = run.rate === 0 ? pulse(0, 0.11, 0.21, 0.42, time - run.lastSingle) : 0
+    const turn = (Math.sqrt(run.rate / MAX_RATE) + single * 0.88 + flush) * 1.12
     valveAngle = mix(valveAngle, turn, 1 - Math.exp(-dt * 28))
+    if (Math.abs(valveAngle - turn) < 0.001) valveAngle = turn
     valve.rotation.x = valveAngle
     scale.visible = zoom < 0.8
     close.visible = zoom >= 0.8 && step >= 4
@@ -566,7 +569,8 @@ export function buildBench(scene) {
       bottle.position.set(bx, by, bz)
       const volumeLost =
         i === 2
-          ? (step > 0 ? 0.03 : 0) + (step >= 4 ? 0.11 : held ? amount * (rinse ? 0.03 : 0.11) : 0)
+          ? (step > 0 && !run.skipped.includes(0) ? 0.03 : 0) +
+            (step >= 4 ? 0.11 : held ? amount * (rinse ? 0.03 : 0.11) : 0)
           : i === 1
             ? step >= 8
               ? 0.07
@@ -591,9 +595,10 @@ export function buildBench(scene) {
       if (held) {
         hands.right(bx - 0.256 * Math.sin(angle), by + 0.256 * Math.cos(angle), bz, {
           reach: pulse(0.03, 0.14, 0.91, 1, t),
-          size: 1.1,
-          spread: 1,
-          tilt: angle * 0.11,
+          size: 1.06,
+          kind: 'bottle',
+          tilt: angle * 0.53,
+          press: pour * 0.45,
         })
         stream(
           0,
@@ -637,10 +642,11 @@ export function buildBench(scene) {
     }
     if (pip) {
       hands.right(pp.x - 0.517 * Math.sin(pp.angle), pp.y + 0.517 * Math.cos(pp.angle), pp.z, {
-        size: 0.95,
+        kind: 'pipette',
+        size: 0.98,
         reach: pulse(0, 0.055, 0.96, 1, t),
         press: pp.squeeze,
-        tilt: pp.angle * 0.32,
+        tilt: pp.angle * 0.25,
       })
       stream(0, pp.x, pp.y - 0.53, pp.z, a === 1 ? 0.154 : 0.065, 0.008 * pp.stream)
     }
@@ -659,9 +665,11 @@ export function buildBench(scene) {
     washShadow.position.set(-1.33, 0.002, 0.35)
     washShadow.visible = washLift < 0.08
     if (washing) {
-      hands.right(wash.position.x - 0.106, wash.position.y + 0.29, wash.position.z, {
+      spoutPoint.set(0, 0.29, 0).applyEuler(wash.rotation).add(wash.position)
+      hands.right(spoutPoint.x, spoutPoint.y, spoutPoint.z, {
         reach: pulse(0, 0.05, 0.56, 0.595, t),
-        spread: 0.86,
+        kind: 'wash',
+        tilt: 0.42 * washLift,
         size: 1.05,
         press: squirt,
       })
@@ -676,14 +684,17 @@ export function buildBench(scene) {
     )
     wasteShadow.position.set(waste.position.x, waste.position.y + 0.002, waste.position.z)
     wasteShadow.visible = wasteMove === 0 || wasteMove === 1
-    residue.visible = step > 0 || (rinse && t > 0.73)
+    const rinsed = (index) => step > index && !run.skipped.includes(index)
     residue.scale.y =
-      0.048 * (rinse ? ease(0.72, 0.9, t) : 1) +
-      (step > 2 ? 0.059 : washing ? 0.059 * ease(0.724, 0.84, t) : 0)
+      0.048 * (rinsed(0) ? 1 : rinse ? ease(0.72, 0.9, t) : 0) +
+      0.035 * (rinsed(1) ? 1 : a === 1 ? pp.release : 0) +
+      0.059 * (rinsed(2) ? 1 : washing ? ease(0.724, 0.84, t) : 0)
+    residue.visible = residue.scale.y > 0.0001
+    residue.material.color.setHex(rinsed(0) || rinse ? 0xa16bae : 0xbfe3ec)
     residue.position.y = residue.scale.y / 2 + 0.009
     if (a === 4)
       hands.right(waste.position.x, waste.position.y + 0.19, waste.position.z, {
-        spread: 1,
+        kind: 'waste',
         size: 1.08,
         reach: pulse(0.21, 0.36, 0.92, 1, t),
       })
@@ -766,28 +777,37 @@ export function buildBench(scene) {
     if (run.heating && dip > 0)
       hands.left(thermo.position.x, thermo.position.y + 0.662, thermo.position.z, {
         reach: Math.min(1, dip * 5),
+        kind: 'probe',
         size: 0.88,
       })
     grip = mix(grip, dose && step < 12 ? 1 : 0, 1 - Math.exp(-dt * 8))
     if (grip > 0.995) grip = 1
     if (grip < 0.005) grip = 0
     if (dose) {
-      hands.left(-0.156, 0.852, 0.002, {
+      hands.left(-0.147, 0.853, 0, {
+        kind: 'valve',
         reach: grip,
-        turn: -0.24 * valveAngle,
-        press: turn * 0.48,
-        tilt: 0.1,
-        size: 1.11,
-        pinch: 1,
+        turn: 0.32 * valveAngle,
+        angle: valveAngle,
+        press: valveAngle * 0.59,
+        size: 1,
       })
-      hands.right(flask.position.x, flask.position.y + 0.391, flask.position.z, {
+      spoutPoint.set(0, 0.372, 0).applyEuler(flask.rotation).add(flask.position)
+      hands.right(spoutPoint.x, spoutPoint.y, spoutPoint.z, {
         reach: grip,
-        size: 1.07,
+        size: 1,
+        spin: spin * Math.sin(phase),
         turn: spin * 0.065 * Math.sin(phase),
-        tilt: -0.16 + flask.rotation.z,
+        tilt: -0.055 + flask.rotation.z,
       })
     } else if (flush)
-      hands.left(-0.15, 0.854, 0.001, { reach: flush, turn: -0.3 * valveAngle, press: flush })
+      hands.left(-0.15, 0.854, 0.001, {
+        kind: 'valve',
+        reach: flush,
+        turn: 0.32 * valveAngle,
+        angle: valveAngle,
+        press: flush,
+      })
     const volume =
       (step >= 7 ? 20 : a === 6 ? 20 * pp.release : 0) +
       (step >= 8 ? 10 : acid ? 10 * amount : 0) +

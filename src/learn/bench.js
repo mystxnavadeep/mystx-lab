@@ -31,7 +31,12 @@ export function createBench(canvas, marker, run, act) {
   side.position.set(5, 4, -2)
   scene.add(light, side, new T.HemisphereLight(0xfffdf8, 0xe1b99e, 1.43))
   const bench = buildBench(scene)
-  let zoom = 0,
+  let view = 'bench',
+    transition = 1,
+    burette = 0,
+    flask = 0,
+    fromBurette = 0,
+    fromFlask = 0,
     yaw = 0,
     pitch = 0,
     sx = 0,
@@ -73,10 +78,7 @@ export function createBench(canvas, marker, run, act) {
       const r = canvas.getBoundingClientRect()
       const ray = new T.Raycaster()
       ray.setFromCamera(
-        new T.Vector2(
-          (2 * (e.clientX - r.left)) / r.width - 1,
-          1 - (2 * (e.clientY - r.top)) / r.height,
-        ),
+        new T.Vector2((2 * (e.clientX - r.left)) / r.width - 1, 1 - (2 * (e.clientY - r.top)) / r.height),
         camera,
       )
       const hit = ray.intersectObjects(Object.values(bench.targets)).find((h) => h.object.visible)
@@ -113,11 +115,7 @@ export function createBench(canvas, marker, run, act) {
     backgroundDirty = true
     const space = canvas.parentElement.querySelector('.bench-space')
     const free = space.clientWidth
-    distance = Math.max(
-      2.93,
-      (2.7 * h) / Math.max(1, space.clientHeight),
-      (3.02 * h) / Math.max(1, free),
-    )
+    distance = Math.max(2.93, (2.7 * h) / Math.max(1, space.clientHeight), (3.02 * h) / Math.max(1, free))
     dirty = true
   }
   const observer = new ResizeObserver(resize)
@@ -125,8 +123,13 @@ export function createBench(canvas, marker, run, act) {
   resize()
   const pos = new T.Vector3()
   function draw(dt) {
-    const aim = run.zoom ? 1 : 0
-    if (!aim && (sx || sy)) orbit(sx * dt * 0.85, sy * dt * 0.5)
+    if (view !== run.view) {
+      fromBurette = burette
+      fromFlask = flask
+      transition = 0
+      view = run.view
+    }
+    if (!run.zoom && (sx || sy)) orbit(sx * dt * 0.85, sy * dt * 0.5)
     const m = run.motion
     const filling = m?.step === 0 || m?.step === 3
     const headroom = filling ? 1.05 : run.step === 4 ? 0.52 : run.step >= 9 ? -0.32 : 0
@@ -135,11 +138,14 @@ export function createBench(canvas, marker, run, act) {
       if (Math.abs(headroom - extra) < 0.003) extra = headroom
       dirty = true
     }
-    if (zoom !== aim) {
-      zoom = clamp(zoom + Math.sign(aim - zoom) * Math.min(0.08, dt) * 1.95, 0, 1)
+    if (transition < 1) {
+      transition = Math.min(1, transition + Math.min(0.1, dt) * 1.95)
+      const smooth = transition ** 2 * (3 - 2 * transition)
+      burette = T.MathUtils.lerp(fromBurette, Number(view === 'burette'), smooth)
+      flask = T.MathUtils.lerp(fromFlask, Number(view === 'flask'), smooth)
       dirty = true
     }
-    if (!run.active && !run.motion && !moving && cap !== fullCap && zoom === aim) {
+    if (!run.active && !run.motion && !moving && cap !== fullCap && transition === 1) {
       cap = fullCap
       frames = span = 0
       resize()
@@ -157,18 +163,26 @@ export function createBench(canvas, marker, run, act) {
       }
     }
     elapsed = run.elapsed
-    const t = zoom ** 2 * (3 - 2 * zoom)
-    moving = bench.update(run, t, Math.min(dt, 0.15))
+    const t = burette + flask
+    moving = bench.update(run, burette, Math.min(dt, 0.15), canvas.clientWidth <= 960)
     camera.fov = 54 - 16 * t
     camera.updateProjectionMatrix()
     const tilt = 0.168 + pitch * 0.65
     const k = (distance + extra) * (1 - t)
     const near = Math.max(0.41, 0.053 + 0.269 / camera.aspect)
     const focus = run.step >= 4 ? level(run.reading) : 1.58
-    const targetY = 1.025 + extra * 0.32
-    const aimY = targetY * (1 - t) + t * focus
-    camera.position.set(k * yaw * 0.4, aimY + k * Math.sin(tilt), k * Math.cos(tilt) + near * t)
-    camera.lookAt(-yaw * 0.73 * (1 - t), aimY - 0.49 * pitch * (1 - t), 0)
+    // Follow the station the flask rests on, ignoring the tiny orbital motion
+    // of swirling. A small backward arc clears the stopcock between close-ups.
+    const [x, y, z] = bench.points.flask
+    const range = Math.max(1.63, 1.06 / camera.aspect)
+    const aimY = (1.025 + extra * 0.32) * (1 - t) + burette * focus + flask * (y + 0.158)
+    const arc = 2.5 * burette * flask
+    camera.position.set(
+      k * yaw * 0.4 + flask * x,
+      aimY + k * Math.sin(tilt) + flask * range * 0.218,
+      k * Math.cos(tilt) + near * burette + flask * (z + range) + arc,
+    )
+    camera.lookAt(flask * x - yaw * 0.73 * (1 - t), aimY - 0.49 * pitch * (1 - t), flask * z)
     camera.updateMatrixWorld()
     if (!prior.equals(camera.matrixWorld) || backgroundDirty) {
       prior.copy(camera.matrixWorld)
@@ -190,8 +204,22 @@ export function createBench(canvas, marker, run, act) {
     pos.set(...target).project(camera)
     marker.style.left = (pos.x + 1) * 50 + '%'
     marker.style.top = (1 - pos.y) * 50 + '%'
-    marker.hidden = !!(zoom || m || run.heating || run.overshot || (run.step >= 9 && run.step <= 11))
-    optic.hidden = !!(run.step < 4 || m || run.heating || zoom !== aim || (!run.zoom && run.step < 9))
+    marker.hidden = !!(
+      run.zoom ||
+      transition < 1 ||
+      m ||
+      run.heating ||
+      run.overshot ||
+      (run.step >= 9 && run.step <= 11)
+    )
+    optic.hidden = !!(
+      run.step < 4 ||
+      m ||
+      run.heating ||
+      transition < 1 ||
+      view === 'flask' ||
+      (!run.zoom && run.step < 9)
+    )
     if (!optic.hidden) {
       const w = canvas.clientWidth,
         h = canvas.clientHeight

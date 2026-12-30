@@ -23,7 +23,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { createBench } from './bench'
-import { Experiment } from './experiment'
+import { Experiment, MAX_RATE } from './experiment'
 import { format, HOLD } from './chemistry'
 import { steps, groups, questions, teacher } from './teacher'
 import { Table, Review, exportLog } from './Review'
@@ -109,6 +109,9 @@ function Guidance({ run, act, open }) {
       </div>
       <h3>{run.overshot ? 'Endpoint passed' : step.title}</h3>
       <p className={run.warning ? 'attention' : ''} aria-live="polite">
+        {!run.warning && run.skipped.at(-1) === run.step - 1 && (
+          <strong className="skip-notice">Skipped {steps[run.step - 1].item} rinse. </strong>
+        )}
         {run.instruction}
       </p>
       {run.overshot ? (
@@ -117,10 +120,10 @@ function Guidance({ run, act, open }) {
           Redo trial
         </button>
       ) : reading ? (
-        run.zoom ? (
+        run.view === 'burette' ? (
           <ReadForm key={run.step} run={run} act={act} />
         ) : (
-          <button className="primary" onClick={() => act('zoom')}>
+          <button className="primary" onClick={() => act('readView')}>
             <ZoomIn />
             Read meniscus
           </button>
@@ -149,7 +152,7 @@ function Guidance({ run, act, open }) {
             {!run.heating && !run.motion && <ArrowRight />}
           </button>
           {run.step < 3 && (
-            <button className="link-btn" disabled={!!run.motion} onClick={() => act('skip')}>
+            <button className="link-btn skip-button" onClick={() => act('skip')}>
               Skip
             </button>
           )}
@@ -259,10 +262,11 @@ function Session({ paused, leave, repeat, Joystick }) {
   }
   function act(action, value) {
     sync()
-    if (run.motion) return
+    if (run.motion && action !== 'skip') return
+    if (action === 'skip' && run.step < 3) run.motion = null
     if (action === 'item' && prepSeconds[run.step] && value === steps[run.step].item) {
       run.warning = null
-      run.zoom = false
+      run.view = 'bench'
       engine.current?.center()
       run.motion = { step: run.step, progress: 0, value, label: steps[run.step].title + '…' }
       run.note('begin-preparation', { value })
@@ -364,7 +368,7 @@ function Session({ paused, leave, repeat, Joystick }) {
             <i />
             <span>{targets[target]}</span>
           </button>
-          {run.zoom && (
+          {run.view === 'burette' && (
             <div className="eye-label">{run.step >= 4 ? 'Upper meniscus · mL' : 'Empty burette'}</div>
           )}
         </div>
@@ -387,9 +391,13 @@ function Session({ paused, leave, repeat, Joystick }) {
             {groups.map(([start, end, title], i) => {
               const done = run.step > end,
                 current = run.step >= start && !done
+              const skipped = i === 0 && done && run.skipped.length > 0
               return (
-                <li key={title} className={done ? 'finished' : current ? 'now' : ''}>
-                  <i>{done ? <Check /> : i + 1}</i>
+                <li
+                  key={title}
+                  className={skipped ? 'skip-notice' : done ? 'finished' : current ? 'now' : ''}
+                >
+                  <i>{skipped ? '!' : done ? <Check /> : i + 1}</i>
                   {title}
                 </li>
               )
@@ -451,9 +459,14 @@ function Session({ paused, leave, repeat, Joystick }) {
           >
             <Crosshair />
           </button>
-          <button className="glass-btn" disabled={!!run.motion} onClick={() => act('zoom')}>
-            {run.zoom ? <ZoomOut /> : <ZoomIn />}
-            {run.zoom ? 'Bench' : 'Zoom'}
+          <button
+            className="glass-btn zoom-button"
+            disabled={!!run.motion}
+            title={'Current view: ' + run.view}
+            onClick={() => act('zoom')}
+          >
+            {run.nextView === 'bench' ? <ZoomOut /> : <ZoomIn />}
+            Zoom: {run.nextView[0].toUpperCase() + run.nextView.slice(1)}
           </button>
         </div>
         {!run.zoom && <Joystick engine={engine} />}
@@ -469,8 +482,8 @@ function Session({ paused, leave, repeat, Joystick }) {
               aria-label="Flow in drops per second"
               type="range"
               min="0"
-              max="30"
-              step="1"
+              max={MAX_RATE}
+              step="0.5"
               value={run.rate}
               disabled={run.overshot || !!run.motion || run.step < 9 || run.step === 12}
               onChange={(e) => act('rate', Number(e.target.value))}
@@ -480,7 +493,7 @@ function Session({ paused, leave, repeat, Joystick }) {
             {flowButtons.map(([name, Icon]) => (
               <button
                 key={name}
-                disabled={run.overshot || !!run.motion}
+                disabled={run.overshot || !!run.motion || (name === 'Drop' && run.singlePending)}
                 aria-pressed={run.flow === name}
                 className={run.suggestedControl === name ? 'urgent' : ''}
                 onClick={() => act(name)}

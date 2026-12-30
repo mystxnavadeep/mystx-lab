@@ -73,8 +73,9 @@ function Controls({ close }) {
         </p>
         <p className="note">
           In Learn, tap the glowing item or use the teacher’s action button. Drag or use the joystick to
-          look around. Zoom to read the burette. Swirl toggles continuous mixing. Drop closes the tap
-          after one drop.
+          look around. Zoom cycles through the burette, flask and bench. Swirl mixes the sample.
+          Flow slows near the endpoint. Drop adds 0.05 mL and closes the tap. Skip moves past
+          a rinse and records it as a mistake.
         </p>
         <button className="primary w-full" onClick={() => dialog.current.close()}>
           <Check size={19} /> Got it
